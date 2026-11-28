@@ -41,7 +41,7 @@ class AttachmentPreview extends StatelessWidget {
                     width: compact ? 36 : 48,
                     height: compact ? 36 : 48,
                     fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => _fallbackIcon(kind, compact),
+                    errorBuilder: (_, _, _) => _fallbackIcon(kind, compact),
                   )
                 : _fallbackIcon(kind, compact),
           ),

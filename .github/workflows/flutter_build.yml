@@ -81,6 +81,39 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Configurar espelho do Maven Central (evitar HTTP 429)
+        if: matrix.target == 'android'
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat << 'EOF' > ~/.gradle/init.d/maven-mirror.init.gradle
+          allprojects {
+              buildscript {
+                  repositories {
+                      maven {
+                          name = "GoogleMavenMirror"
+                          url = "https://maven-central.storage-download.googleapis.com/maven2/"
+                      }
+                  }
+              }
+              repositories {
+                  maven {
+                      name = "GoogleMavenMirror"
+                      url = "https://maven-central.storage-download.googleapis.com/maven2/"
+                  }
+              }
+          }
+          settingsEvaluated { settings ->
+              settings.pluginManagement {
+                  repositories {
+                      maven {
+                          name = "GoogleMavenMirror"
+                          url = "https://maven-central.storage-download.googleapis.com/maven2/"
+                      }
+                  }
+              }
+          }
+          EOF
+
       - name: Instalar dependências de compilação Linux
         if: matrix.target == 'linux'
         run: |

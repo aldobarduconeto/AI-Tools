@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1631,7 +1630,7 @@ class _WorkspaceState extends State<Workspace> {
       spacing: 8,
       runSpacing: 8,
       children: [
-        if (exportButton() case final btn?) btn,
+        ?exportButton(),
         if (MediaExport.supportsImages &&
             tool == Tool.imageEdit &&
             attachment != null)
@@ -1871,7 +1870,7 @@ class _WorkspaceState extends State<Workspace> {
           'Instrui o Gemma a gerar respostas mais aprofundadas, detalhadas e conferidas.',
         ),
         value: studioMode,
-        activeColor: AppTheme.studioAccent,
+        activeThumbColor: AppTheme.studioAccent,
         onChanged: busy
             ? null
             : (value) => updateSettings(() => studioMode = value),
@@ -1937,7 +1936,7 @@ class _WorkspaceState extends State<Workspace> {
         title: const Text('Salvar histórico das ferramentas'),
         subtitle: const Text('Guarda as próximas respostas geradas no dispositivo.'),
         value: saveHistory,
-        activeColor: AppTheme.primary,
+        activeThumbColor: AppTheme.primary,
         onChanged: busy
             ? null
             : (value) => updateSettings(() => saveHistory = value),
