@@ -1,0 +1,225 @@
+import 'package:flutter/material.dart';
+import '../attachment.dart';
+
+enum ModelAction { download, link, remove }
+
+enum Tool {
+  chat(
+    'Assistente',
+    'Pergunte, explore e organize ideias.',
+    Icons.forum_outlined,
+    'Responda à solicitação com clareza, em português quando adequado.',
+  ),
+  write(
+    'Gerar texto',
+    'Crie textos a partir de uma ideia.',
+    Icons.draw_outlined,
+    'Escreva um texto pronto para uso no formato, idioma e tom solicitados.',
+  ),
+  summary(
+    'Resumo',
+    'Extraia os pontos principais de um texto.',
+    Icons.subject_rounded,
+    'Resuma o texto preservando os fatos. Destaque os pontos principais.',
+  ),
+  translate(
+    'Tradução',
+    'Traduza preservando o sentido e o tom.',
+    Icons.translate_rounded,
+    'Traduza para o idioma indicado. Se não houver indicação, use português do Brasil. Retorne a tradução.',
+  ),
+  revise(
+    'Editar texto',
+    'Melhore clareza, gramática e estilo.',
+    Icons.spellcheck_rounded,
+    'Revise gramática, clareza e fluidez. Preserve o sentido e o idioma. Retorne o texto revisado.',
+  ),
+  verifyText(
+    'Verificar texto',
+    'Confira clareza, gramática e coerência.',
+    Icons.fact_check_outlined,
+    'Revise gramática, clareza e coerência. Cite os trechos problemáticos e sugira correções. Identifique alegações que precisam de fontes externas.',
+  ),
+  mediaGenerate(
+    'Criar conceito visual',
+    'Gere prompts de imagem e roteiros de vídeo.',
+    Icons.movie_creation_outlined,
+    'Crie um prompt visual detalhado ou um roteiro de vídeo com cenas e duração, conforme o pedido.',
+  ),
+  imageEdit(
+    'Planejar edição de imagem',
+    'Receba instruções de edição para sua imagem.',
+    Icons.tune_rounded,
+    'Observe a imagem anexada e proponha ajustes concretos conforme a solicitação.',
+  ),
+  videoEdit(
+    'Planejar edição de vídeo',
+    'Receba sugestões de montagem a partir de quadros.',
+    Icons.video_settings_rounded,
+    'Analise os quadros em ordem e proponha ajustes de montagem. Indique que a análise se limita aos quadros e evite inferir o áudio.',
+  ),
+  imageVerify(
+    'Verificar imagem',
+    'Analise conteúdo, legibilidade e detalhes visíveis.',
+    Icons.image_search_rounded,
+    'Descreva o que está visível e avalie os critérios solicitados. Separe observação de inferência. Não certifique autenticidade.',
+  ),
+  videoVerify(
+    'Verificar vídeo',
+    'Inspecione até três quadros do vídeo.',
+    Icons.video_camera_back_outlined,
+    'Analise os quadros em ordem e relate problemas visuais observáveis. Explique que a avaliação cobre apenas os quadros amostrados.',
+  ),
+  audioGenerate(
+    'Criar roteiro de áudio',
+    'Escreva narração, locução ou roteiro de podcast.',
+    Icons.mic_none_rounded,
+    'Escreva um roteiro de áudio pronto para narrar, com pausas e tom quando solicitados.',
+  ),
+  audioEdit(
+    'Planejar edição de áudio',
+    'Receba sugestões de corte, ritmo e clareza.',
+    Icons.graphic_eq_rounded,
+    'Analise o clipe e proponha melhorias de edição. Distingua o que ouviu de sugestões gerais.',
+  ),
+  audioVerify(
+    'Verificar áudio',
+    'Analise a gravação ou solicite uma transcrição.',
+    Icons.hearing_rounded,
+    'Analise inteligibilidade e ruídos perceptíveis. Se solicitado, transcreva e marque trechos incertos.',
+  ),
+  ideas(
+    'Brainstorm',
+    'Explore ideias e compare caminhos.',
+    Icons.lightbulb_outline_rounded,
+    'Gere ideias variadas e concretas. Agrupe por abordagem e dê um primeiro passo para cada ideia.',
+  ),
+  extract(
+    'Extrair informações',
+    'Organize nomes, datas e ações de um texto.',
+    Icons.data_object_rounded,
+    'Extraia os dados solicitados em tópicos ou tabela. Use somente informações explícitas no texto.',
+  ),
+  captions(
+    'Legendas e descrição',
+    'Crie legendas ou texto alternativo para imagens.',
+    Icons.closed_caption_outlined,
+    'Descreva os elementos visíveis. Crie texto alternativo acessível ou uma legenda conforme o pedido. Evite inferências desnecessárias.',
+  ),
+  code(
+    'Código',
+    'Gere, revise ou explique código.',
+    Icons.code_rounded,
+    'Ajude com programação. Use a linguagem solicitada e explique as decisões relevantes.',
+  );
+
+  const Tool(this.title, this.description, this.icon, this.instruction);
+
+  final String title;
+  final String description;
+  final String instruction;
+  final IconData icon;
+
+  /// 0 = Texto & Ideias, 1 = Mídia & Vídeo, 2 = Áudio & Som
+  int get category => switch (this) {
+    mediaGenerate ||
+    imageEdit ||
+    videoEdit ||
+    imageVerify ||
+    videoVerify ||
+    captions => 1,
+    audioGenerate || audioEdit || audioVerify => 2,
+    _ => 0,
+  };
+
+  String get cardTitle => switch (this) {
+    imageEdit => 'Editar imagem',
+    videoEdit => 'Editar vídeo',
+    _ => title,
+  };
+
+  String get cardDescription => switch (this) {
+    imageEdit => 'Sugestões e filtro visual.',
+    videoEdit => 'Sugestões e cortes.',
+    imageVerify => 'Confira detalhes visíveis.',
+    _ => description,
+  };
+
+  AttachmentKind? get attachmentKind => switch (this) {
+    imageEdit || imageVerify || captions => AttachmentKind.image,
+    videoEdit || videoVerify => AttachmentKind.video,
+    audioEdit || audioVerify => AttachmentKind.audio,
+    _ => null,
+  };
+
+  String get promptSample => switch (this) {
+    Tool.write => 'Escreva um e-mail curto convidando a equipe para uma sessão de ideias.',
+    Tool.revise => 'Deixe esta frase mais clara: A gente vai ver isso mais pra frente quando puder.',
+    Tool.summary => 'Resuma em dois tópicos: O projeto terminou na sexta. A equipe vai revisar os resultados na segunda.',
+    Tool.translate => 'Traduza para o inglês: Vamos conversar amanhã sobre os próximos passos.',
+    Tool.verifyText => 'Verifique gramática e coerência: As equipe foram entregar o relatório ontem, mas terminarão hoje.',
+    Tool.code => 'Mostre como remover itens duplicados de uma lista em Dart.',
+    Tool.ideas => 'Sugira cinco temas para uma oficina de criatividade com poucos recursos.',
+    Tool.extract => 'Extraia data e responsável: Ana apresenta o plano no dia 12 de novembro.',
+    Tool.mediaGenerate => 'Crie um roteiro visual curto sobre um café de bairro em uma manhã chuvosa.',
+    Tool.audioGenerate => 'Escreva uma locução de abertura para um podcast de ciência.',
+    _ => 'Explique como dividir um projeto grande em etapas.',
+  };
+}
+
+typedef Entry = ({Tool tool, String input, String output});
+
+class ModelProfile {
+  const ModelProfile({
+    required this.id,
+    required this.name,
+    this.path,
+    this.isBuiltIn = false,
+  });
+
+  final String id;
+  final String name;
+  final String? path;
+  final bool isBuiltIn;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'path': path,
+    'isBuiltIn': isBuiltIn,
+  };
+
+  factory ModelProfile.fromJson(Map<String, dynamic> json) => ModelProfile(
+    id: json['id'] as String,
+    name: json['name'] as String,
+    path: json['path'] as String?,
+    isBuiltIn: json['isBuiltIn'] as bool? ?? false,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ModelProfile && runtimeType == other.runtimeType && id == other.id;
+
+  @override
+  int get hashCode => id.hashCode;
+}
+
+enum ToolCategory {
+  text(0, 'Texto & Ideias', Icons.text_fields_rounded),
+  media(1, 'Mídia & Visão', Icons.image_outlined),
+  audio(2, 'Áudio & Som', Icons.graphic_eq_rounded),
+  chat(3, 'Chat & Assistente', Icons.chat_bubble_outline_rounded);
+
+  const ToolCategory(this.id, this.title, this.icon);
+  final int id;
+  final String title;
+  final IconData icon;
+
+  static ToolCategory fromId(int id) => switch (id) {
+    1 => ToolCategory.media,
+    2 => ToolCategory.audio,
+    3 => ToolCategory.chat,
+    _ => ToolCategory.text,
+  };
+}

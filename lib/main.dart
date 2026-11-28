@@ -9,162 +9,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'attachment.dart';
 import 'local_ai.dart';
 import 'media_export.dart';
+import 'models/tool_definitions.dart';
 import 'studio_hero.dart';
+import 'theme/app_theme.dart';
+import 'widgets/attachment_preview.dart';
+import 'widgets/chat_bubble.dart';
+import 'widgets/tool_card.dart';
 
 void main() => runApp(const AiTools());
-
-const mint = Color(0xffbdf977);
-const background = Color(0xff111411);
-const surface = Color(0xff1b201a);
-
-enum ModelAction { download, link, remove }
-
-enum Tool {
-  chat(
-    'Assistente',
-    'Pergunte, explore e organize ideias.',
-    Icons.forum_outlined,
-    'Responda à solicitação com clareza, em português quando adequado.',
-  ),
-  write(
-    'Gerar texto',
-    'Crie textos a partir de uma ideia.',
-    Icons.draw_outlined,
-    'Escreva um texto pronto para uso no formato, idioma e tom solicitados.',
-  ),
-  summary(
-    'Resumo',
-    'Extraia os pontos principais de um texto.',
-    Icons.subject,
-    'Resuma o texto preservando os fatos. Destaque os pontos principais.',
-  ),
-  translate(
-    'Tradução',
-    'Traduza preservando o sentido e o tom.',
-    Icons.translate,
-    'Traduza para o idioma indicado. Se não houver indicação, use português do Brasil. Retorne a tradução.',
-  ),
-  revise(
-    'Editar texto',
-    'Melhore clareza, gramática e estilo.',
-    Icons.spellcheck,
-    'Revise gramática, clareza e fluidez. Preserve o sentido e o idioma. Retorne o texto revisado.',
-  ),
-  verifyText(
-    'Verificar texto',
-    'Confira clareza, gramática e coerência.',
-    Icons.fact_check_outlined,
-    'Revise gramática, clareza e coerência. Cite os trechos problemáticos e sugira correções. Identifique alegações que precisam de fontes externas.',
-  ),
-  mediaGenerate(
-    'Criar conceito visual',
-    'Gere prompts de imagem e roteiros de vídeo.',
-    Icons.movie_creation_outlined,
-    'Crie um prompt visual detalhado ou um roteiro de vídeo com cenas e duração, conforme o pedido.',
-  ),
-  imageEdit(
-    'Planejar edição de imagem',
-    'Receba instruções de edição para sua imagem.',
-    Icons.tune,
-    'Observe a imagem anexada e proponha ajustes concretos conforme a solicitação.',
-  ),
-  videoEdit(
-    'Planejar edição de vídeo',
-    'Receba sugestões de montagem a partir de quadros.',
-    Icons.video_settings,
-    'Analise os quadros em ordem e proponha ajustes de montagem. Indique que a análise se limita aos quadros e evite inferir o áudio.',
-  ),
-  imageVerify(
-    'Verificar imagem',
-    'Analise conteúdo, legibilidade e detalhes visíveis.',
-    Icons.image_search,
-    'Descreva o que está visível e avalie os critérios solicitados. Separe observação de inferência. Não certifique autenticidade.',
-  ),
-  videoVerify(
-    'Verificar vídeo',
-    'Inspecione até três quadros do vídeo.',
-    Icons.video_camera_back_outlined,
-    'Analise os quadros em ordem e relate problemas visuais observáveis. Explique que a avaliação cobre apenas os quadros amostrados.',
-  ),
-  audioGenerate(
-    'Criar roteiro de áudio',
-    'Escreva narração, locução ou roteiro de podcast.',
-    Icons.mic_none,
-    'Escreva um roteiro de áudio pronto para narrar, com pausas e tom quando solicitados.',
-  ),
-  audioEdit(
-    'Planejar edição de áudio',
-    'Receba sugestões de corte, ritmo e clareza.',
-    Icons.graphic_eq,
-    'Analise o clipe e proponha melhorias de edição. Distingua o que ouviu de sugestões gerais.',
-  ),
-  audioVerify(
-    'Verificar áudio',
-    'Analise a gravação ou solicite uma transcrição.',
-    Icons.hearing,
-    'Analise inteligibilidade e ruídos perceptíveis. Se solicitado, transcreva e marque trechos incertos.',
-  ),
-  ideas(
-    'Brainstorm',
-    'Explore ideias e compare caminhos.',
-    Icons.lightbulb_outline,
-    'Gere ideias variadas e concretas. Agrupe por abordagem e dê um primeiro passo para cada ideia.',
-  ),
-  extract(
-    'Extrair informações',
-    'Organize nomes, datas e ações de um texto.',
-    Icons.data_object,
-    'Extraia os dados solicitados em tópicos ou tabela. Use somente informações explícitas no texto.',
-  ),
-  captions(
-    'Legendas e descrição',
-    'Crie legendas ou texto alternativo para imagens.',
-    Icons.closed_caption_outlined,
-    'Descreva os elementos visíveis. Crie texto alternativo acessível ou uma legenda conforme o pedido. Evite inferências desnecessárias.',
-  ),
-  code(
-    'Código',
-    'Gere, revise ou explique código.',
-    Icons.code,
-    'Ajude com programação. Use a linguagem solicitada e explique as decisões relevantes.',
-  );
-
-  const Tool(this.title, this.description, this.icon, this.instruction);
-  final String title, description, instruction;
-  final IconData icon;
-  int get category => switch (this) {
-    mediaGenerate ||
-    imageEdit ||
-    videoEdit ||
-    imageVerify ||
-    videoVerify ||
-    captions => 1,
-    audioGenerate || audioEdit || audioVerify => 2,
-    _ => 0,
-  };
-
-  String get cardTitle => switch (this) {
-    imageEdit => 'Editar imagem',
-    videoEdit => 'Editar vídeo',
-    _ => title,
-  };
-
-  String get cardDescription => switch (this) {
-    imageEdit => 'Sugestões e filtro visual.',
-    videoEdit => 'Sugestões e cortes.',
-    imageVerify => 'Confira detalhes visíveis.',
-    _ => description,
-  };
-
-  AttachmentKind? get attachmentKind => switch (this) {
-    imageEdit || imageVerify || captions => AttachmentKind.image,
-    videoEdit || videoVerify => AttachmentKind.video,
-    audioEdit || audioVerify => AttachmentKind.audio,
-    _ => null,
-  };
-}
-
-typedef Entry = ({Tool tool, String input, String output});
 
 class AiTools extends StatelessWidget {
   const AiTools({super.key, this.localAi});
@@ -175,42 +27,7 @@ class AiTools extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     title: 'AI Tools',
     debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: mint,
-        brightness: Brightness.dark,
-      ).copyWith(primary: mint, surface: surface),
-      scaffoldBackgroundColor: background,
-      dividerColor: const Color(0xff30382f),
-      snackBarTheme: const SnackBarThemeData(
-        behavior: SnackBarBehavior.floating,
-      ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: surface,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: Color(0xff353e33)),
-        ),
-      ),
-      filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          minimumSize: const Size(48, 50),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
-        ),
-      ),
-      cardTheme: CardThemeData(
-        color: surface,
-        margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: Color(0xff30382f)),
-        ),
-      ),
-    ),
+    theme: AppTheme.darkTheme,
     home: Workspace(localAi: localAi ?? LocalAi()),
   );
 }
@@ -227,48 +44,61 @@ class Workspace extends StatefulWidget {
 class _WorkspaceState extends State<Workspace> {
   LocalAi get ai => widget.localAi;
   final prefs = SharedPreferencesAsync();
+
+  // Preferências
   int mp3Bitrate = 128;
   int chatContext = 3;
   bool saveHistory = true;
   bool studioMode = false;
   bool welcomeSeen = false;
-  static const welcomeKey = 'ai_tools_welcome_seen';
   bool savingSettings = false;
+
+  static const welcomeKey = 'ai_tools_welcome_seen';
   static const settingsKey = 'ai_tools_settings';
+  static const favoritesKey = 'ai_tools_favorites';
+  static const historyKey = 'ai_tools_history';
   static const bitrates = [64, 96, 128, 160];
+
+  // Estado das Ferramentas & Catálogo
   final input = TextEditingController();
+  final search = TextEditingController();
   final history = <Entry>[];
   final favorites = <Tool>{};
-  final search = TextEditingController();
   bool onlyFavorites = false;
   bool updatingFavorites = false;
-  static const favoritesKey = 'ai_tools_favorites';
   Tool tool = Tool.chat;
-  int page = 0;
+  int page = 0; // 0: Texto, 1: Mídia, 2: Áudio, 3: Chat, 4: Histórico, 5: Configurações
+  bool editor = false;
   Attachment? attachment;
-  Attachment? chatAttachment;
   bool picking = false;
   bool exporting = false;
+  bool generating = false;
+  bool changingModel = false;
+  bool loading = true;
+  double progress = 0;
+  String output = '';
+  String failure = '';
+  String? modelFailure;
+
+  // Estado do Chat
   final chatInput = TextEditingController();
   final turns = <({String question, String answer})>[];
+  Attachment? chatAttachment;
   String pendingQuestion = '';
   String chatAnswer = '';
   String chatError = '';
+
+  // Escaneamento de modelos no disco
+  List<String> detectedModels = [];
+  bool scanningModels = false;
+
   bool get busy =>
       generating || changingModel || picking || exporting || savingSettings;
-  bool editor = false,
-      generating = false,
-      changingModel = false,
-      loading = true;
-  double progress = 0;
-  String output = '', failure = '';
+
   String get exportText {
     final response = output.trim();
     return response.isEmpty ? input.text.trim() : response;
   }
-
-  String? modelFailure;
-  static const historyKey = 'ai_tools_history';
 
   @override
   void initState() {
@@ -316,13 +146,16 @@ class _WorkspaceState extends State<Workspace> {
         ));
       }
     } catch (_) {
-      notice('Não foi possível ler todo o histórico.');
+      notice('Não foi possível ler o histórico.');
     }
     try {
       await ai.initialize();
+      if (!ai.installed) {
+        scanForModels(silent: true);
+      }
     } catch (_) {
       modelFailure =
-          'Não foi possível iniciar o motor local. Tente instalar novamente.';
+          'Não foi possível iniciar o motor local. Verifique a instalação do Gemma.';
     }
     if (mounted) setState(() => loading = false);
   }
@@ -402,6 +235,7 @@ class _WorkspaceState extends State<Workspace> {
       failure = '';
     });
     try {
+      await ai.ensureModelForCategory(tool.category);
       await for (final chunk in ai.generate(
         qualityInstruction(tool.instruction),
         file?.withDocument(request) ?? request,
@@ -420,9 +254,125 @@ class _WorkspaceState extends State<Workspace> {
         await persist();
       }
     } catch (error) {
-      if (mounted) setState(() => failure = 'Falha na geração local.\n$error');
+      if (mounted) setState(() => failure = 'Falha na geração local:\n$error');
     } finally {
       if (mounted) setState(() => generating = false);
+    }
+  }
+
+  Future<void> scanForModels({bool silent = false}) async {
+    if (scanningModels) return;
+    setState(() => scanningModels = true);
+    try {
+      final found = await ai.scanLocalModels();
+      if (mounted) {
+        setState(() => detectedModels = found);
+        if (!silent) {
+          if (found.isEmpty) {
+            notice('Nenhum modelo encontrado nas pastas comuns (Downloads, Documents, etc.).');
+          } else {
+            notice('${found.length} modelo(s) localizado(s) no computador.');
+          }
+        }
+      }
+    } catch (_) {
+      if (!silent && mounted) {
+        notice('Falha ao procurar modelos locais.');
+      }
+    } finally {
+      if (mounted) setState(() => scanningModels = false);
+    }
+  }
+
+  Future<void> linkSpecificModel(String path) async {
+    if (busy) return;
+    setState(() {
+      changingModel = true;
+      modelFailure = null;
+    });
+    try {
+      final fileName = path.split(RegExp(r'[/\\]')).last;
+      await ai.registerModel(name: fileName, path: path, setAsActive: true);
+      notice('Modelo "$fileName" vinculado e cadastrado com sucesso!');
+    } catch (e) {
+      if (mounted) {
+        setState(() => modelFailure = 'Não foi possível vincular o modelo:\n$e');
+      }
+    } finally {
+      if (mounted) setState(() => changingModel = false);
+    }
+  }
+
+  Future<void> _addNewModelDialog() async {
+    final model = await openFile(
+      acceptedTypeGroups: const [
+        XTypeGroup(
+          label: 'Modelos LiteRT-LM',
+          extensions: ['litertlm', 'bin', 'task'],
+        ),
+        XTypeGroup(
+          label: 'Todos os arquivos',
+          extensions: ['*'],
+        ),
+      ],
+    );
+    if (model == null || !mounted) return;
+
+    final defaultName = model.name.replaceAll(RegExp(r'\.[^.]+$'), '');
+    final nameController = TextEditingController(text: defaultName);
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Cadastrar novo modelo'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Escolha um nome amigável para identificar este modelo no app:',
+              style: TextStyle(fontSize: 13, color: AppTheme.textSecondary),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: nameController,
+              autofocus: true,
+              decoration: const InputDecoration(labelText: 'Nome do modelo'),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Arquivo: ${model.path}',
+              style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Cadastrar'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && mounted) {
+      final chosenName = nameController.text.trim();
+      final finalName = chosenName.isNotEmpty ? chosenName : defaultName;
+      setState(() => changingModel = true);
+      try {
+        await ai.registerModel(name: finalName, path: model.path, setAsActive: true);
+        notice('Modelo "$finalName" cadastrado e ativado!');
+      } catch (e) {
+        notice('Falha ao cadastrar modelo: $e');
+      } finally {
+        if (mounted) setState(() => changingModel = false);
+      }
     }
   }
 
@@ -431,7 +381,7 @@ class _WorkspaceState extends State<Workspace> {
     if (action == ModelAction.remove &&
         !await confirm(
           'Remover o modelo?',
-          'Será necessário baixá-lo novamente para gerar respostas.',
+          'Será necessário baixá-lo ou vinculá-lo novamente para gerar respostas locais.',
         )) {
       return;
     }
@@ -448,14 +398,19 @@ class _WorkspaceState extends State<Workspace> {
         case ModelAction.link:
           final model = await openFile(
             acceptedTypeGroups: const [
-              XTypeGroup(label: 'LiteRT-LM', extensions: ['litertlm']),
+              XTypeGroup(
+                label: 'Modelos LiteRT-LM',
+                extensions: ['litertlm', 'bin', 'task'],
+              ),
+              XTypeGroup(
+                label: 'Todos os arquivos',
+                extensions: ['*'],
+              ),
             ],
           );
           if (model == null || !mounted) return;
-          if (model.name != LocalAi.file) {
-            throw FormatException('Selecione o arquivo ${LocalAi.file}.');
-          }
           await ai.reuse(model.path);
+          notice('Modelo vinculado com sucesso: ${model.name}');
         case ModelAction.download:
           await ai.install((value) {
             if (mounted) setState(() => progress = value.clamp(0.0, 1.0));
@@ -463,7 +418,7 @@ class _WorkspaceState extends State<Workspace> {
       }
     } catch (error) {
       if (mounted) {
-        setState(() => modelFailure = 'Falha ao gerenciar o modelo.\n$error');
+        setState(() => modelFailure = 'Falha ao gerenciar o modelo:\n$error');
       }
     } finally {
       if (mounted) setState(() => changingModel = false);
@@ -502,51 +457,11 @@ class _WorkspaceState extends State<Workspace> {
   Widget build(BuildContext context) {
     final window = MediaQuery.sizeOf(context);
     final wide = window.width >= 900 && window.height >= 440;
+
     if (!loading && !welcomeSeen) {
-      return Scaffold(
-        body: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520),
-              child: ListView(
-                shrinkWrap: true,
-                padding: const EdgeInsets.all(24),
-                children: [
-                  StudioHero(
-                    title: 'Bem-vindo ao AI Tools',
-                    description: 'Crie, revise e explore com o Gemma local.',
-                    index: 0,
-                    accent: mint,
-                    label: 'IA NO DISPOSITIVO',
-                  ),
-                  const SizedBox(height: 20),
-                  const ListTile(
-                    leading: Icon(Icons.folder_open),
-                    title: Text('Acesso a arquivos'),
-                    subtitle: Text(
-                      'Ao abrir ou salvar um arquivo, escolha-o na janela do sistema para conceder acesso.',
-                    ),
-                  ),
-                  const ListTile(
-                    leading: Icon(Icons.download_outlined),
-                    title: Text('Download do modelo'),
-                    subtitle: Text(
-                      'A conexão é usada quando você escolhe baixar o Gemma.',
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  FilledButton.icon(
-                    onPressed: finishWelcome,
-                    icon: const Icon(Icons.arrow_forward_rounded),
-                    label: const Text('Começar'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
+      return _buildWelcomeView();
     }
+
     return PopScope(
       canPop: !editor && page < 4 && !busy,
       onPopInvokedWithResult: (didPop, _) {
@@ -559,10 +474,6 @@ class _WorkspaceState extends State<Workspace> {
       },
       child: Scaffold(
         appBar: AppBar(
-          scrolledUnderElevation: 0,
-          centerTitle: false,
-          titleSpacing: 4,
-          backgroundColor: background,
           leading: editor || page >= 4
               ? IconButton(
                   tooltip: 'Voltar',
@@ -572,45 +483,114 @@ class _WorkspaceState extends State<Workspace> {
                           if (page >= 4) page = 0;
                           editor = false;
                         }),
-                  icon: const Icon(Icons.arrow_back),
+                  icon: const Icon(Icons.arrow_back_rounded),
                 )
-              : Center(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(9),
-                    child: Image.asset(
-                      'assets/branding/app_icon.png',
-                      width: 34,
-                      height: 34,
+              : Padding(
+                  padding: const EdgeInsets.only(left: 16),
+                  child: Center(
+                    child: Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: AppTheme.border),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Image.asset(
+                          'assets/branding/app_icon.png',
+                          fit: BoxFit.cover,
+                        ),
+                      ),
                     ),
                   ),
                 ),
-          title: Text(
-            editor ? tool.title : 'AI Tools',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 19,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -.4,
-            ),
+          title: Row(
+            children: [
+              Text(
+                editor
+                    ? tool.title
+                    : switch (page) {
+                        3 => 'Chat com Gemma',
+                        4 => 'Histórico',
+                        5 => 'Configurações',
+                        _ => 'AI Tools',
+                      },
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              if (!editor && page < 3) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: ai.installed
+                        ? AppTheme.primary.withValues(alpha: 0.12)
+                        : Colors.orangeAccent.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: ai.installed
+                          ? AppTheme.primary.withValues(alpha: 0.3)
+                          : Colors.orangeAccent.withValues(alpha: 0.3),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: ai.installed
+                              ? AppTheme.primary
+                              : Colors.orangeAccent,
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        ai.installed ? 'Gemma pronto' : 'Offline',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: ai.installed
+                              ? AppTheme.primary
+                              : Colors.orangeAccent,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
           ),
           actions: [
             if (studioMode)
               IconButton(
-                tooltip: 'Modo Estúdio ativo',
+                tooltip: 'Modo Estúdio ativado',
                 onPressed: busy || loading ? null : () => navigate(5),
-                icon: const Icon(Icons.auto_awesome, color: mint),
+                icon: const Icon(
+                  Icons.auto_awesome,
+                  color: AppTheme.studioAccent,
+                ),
               ),
             IconButton(
               tooltip: 'Histórico',
               onPressed: busy || loading ? null : () => navigate(4),
-              icon: const Icon(Icons.history),
+              icon: Icon(
+                page == 4 ? Icons.history_rounded : Icons.history_outlined,
+                color: page == 4 ? AppTheme.primary : null,
+              ),
             ),
             IconButton(
               tooltip: 'Configurações',
               onPressed: busy || loading ? null : () => navigate(5),
-              icon: const Icon(Icons.settings_outlined),
+              icon: Icon(
+                page == 5 ? Icons.settings_rounded : Icons.settings_outlined,
+                color: page == 5 ? AppTheme.primary : null,
+              ),
             ),
+            const SizedBox(width: 8),
           ],
         ),
         body: SafeArea(
@@ -619,20 +599,22 @@ class _WorkspaceState extends State<Workspace> {
             children: [
               if (wide)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 14, 0, 18),
-                  child: navigation(vertical: true),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 0, 16),
+                  child: _buildNavigation(vertical: true),
                 ),
               Expanded(
                 child: loading
-                    ? const Center(child: CircularProgressIndicator())
+                    ? const Center(
+                        child: CircularProgressIndicator(strokeWidth: 2.5),
+                      )
                     : Center(
                         child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 1080),
+                          constraints: const BoxConstraints(maxWidth: 1040),
                           child: ListView(
                             key: ValueKey((page, editor, tool)),
                             padding: EdgeInsets.fromLTRB(
                               wide ? 28 : 16,
-                              14,
+                              12,
                               wide ? 28 : 16,
                               32,
                             ),
@@ -652,87 +634,178 @@ class _WorkspaceState extends State<Workspace> {
         bottomNavigationBar: wide
             ? null
             : SafeArea(
-                minimum: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-                child: navigation(vertical: false),
+                minimum: const EdgeInsets.fromLTRB(14, 4, 14, 10),
+                child: _buildNavigation(vertical: false),
               ),
       ),
     );
   }
 
-  Widget navigation({required bool vertical}) {
-    const tabs = [
-      ('Texto', Icons.notes_rounded),
-      ('Mídia', Icons.grid_view_rounded),
-      ('Áudio', Icons.graphic_eq_rounded),
-      ('Chat', Icons.chat_bubble_outline_rounded),
-    ];
-    final buttons = [
-      for (final (index, (label, icon)) in tabs.indexed)
-        Semantics(
-          selected: index == page,
-          child: TextButton(
-            onPressed: busy || loading ? null : () => navigate(index),
-            style: TextButton.styleFrom(
-              minimumSize: const Size(0, 54),
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-              foregroundColor: index == page
-                  ? background
-                  : const Color(0xffc6cec3),
-              backgroundColor: index == page ? mint : Colors.transparent,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-            ),
-            child: Flex(
-              direction: vertical ? Axis.horizontal : Axis.vertical,
-              mainAxisSize: MainAxisSize.min,
-              spacing: vertical ? 10 : 3,
+  Widget _buildWelcomeView() => Scaffold(
+    body: SafeArea(
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Icon(icon, size: 19),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: vertical ? 14 : 11,
-                    fontWeight: FontWeight.w700,
+                const StudioHero(
+                  title: 'Bem-vindo ao AI Tools',
+                  description:
+                      'Crie, resuma, edite e explore mídias com o Gemma no dispositivo.',
+                  index: 0,
+                  accent: AppTheme.primary,
+                  label: 'INTELIGÊNCIA LOCAL',
+                ),
+                const SizedBox(height: 24),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      children: const [
+                        ListTile(
+                          leading: Icon(
+                            Icons.folder_open_rounded,
+                            color: AppTheme.primary,
+                          ),
+                          title: Text('Acesso a arquivos'),
+                          subtitle: Text(
+                            'Você seleciona arquivos diretamente pelo explorador do seu sistema.',
+                          ),
+                        ),
+                        Divider(),
+                        ListTile(
+                          leading: Icon(
+                            Icons.download_rounded,
+                            color: AppTheme.mediaAccent,
+                          ),
+                          title: Text('Download do modelo local'),
+                          subtitle: Text(
+                            'A internet só é necessária para baixar o modelo Gemma 4 E2B.',
+                          ),
+                        ),
+                        Divider(),
+                        ListTile(
+                          leading: Icon(
+                            Icons.shield_outlined,
+                            color: AppTheme.audioAccent,
+                          ),
+                          title: Text('100% Privado'),
+                          subtitle: Text(
+                            'Suas mensagens, áudios e imagens são processados localmente.',
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
+                ),
+                const SizedBox(height: 20),
+                FilledButton.icon(
+                  onPressed: finishWelcome,
+                  icon: const Icon(Icons.arrow_forward_rounded),
+                  label: const Text('Começar a usar'),
                 ),
               ],
             ),
           ),
         ),
-    ];
-    return Container(
-      width: vertical ? 144 : null,
-      padding: EdgeInsets.all(vertical ? 8 : 5),
-      decoration: BoxDecoration(
-        color: surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xff353e33)),
       ),
-      child: vertical
-          ? SingleChildScrollView(
-              child: Column(
+    ),
+  );
+
+  Widget _buildNavigation({required bool vertical}) {
+    const tabs = [
+      ('Texto', Icons.text_fields_rounded),
+      ('Mídia', Icons.image_outlined),
+      ('Áudio', Icons.graphic_eq_rounded),
+      ('Chat', Icons.chat_bubble_outline_rounded),
+    ];
+
+    final buttons = [
+      for (final (index, (label, icon)) in tabs.indexed)
+        Semantics(
+          selected: index == page && !editor,
+          child: InkWell(
+            onTap: busy || loading ? null : () => navigate(index),
+            borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+            child: Container(
+              height: vertical ? 46 : 50,
+              padding: EdgeInsets.symmetric(
+                horizontal: vertical ? 12 : 6,
+                vertical: 4,
+              ),
+              decoration: BoxDecoration(
+                color: index == page && !editor
+                    ? AppTheme.primary
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+              ),
+              child: Flex(
+                direction: vertical ? Axis.horizontal : Axis.vertical,
+                mainAxisAlignment: MainAxisAlignment.center,
                 mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 4,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 12, 6, 9),
-                    child: Text(
-                      'ESPAÇO DE TRABALHO',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        letterSpacing: .7,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
+                  Icon(
+                    icon,
+                    size: 19,
+                    color: index == page && !editor
+                        ? AppTheme.onPrimary
+                        : AppTheme.textSecondary,
+                  ),
+                  SizedBox(width: vertical ? 10 : 0, height: vertical ? 0 : 3),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: vertical ? 13.5 : 11,
+                      fontWeight: index == page && !editor
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                      color: index == page && !editor
+                          ? AppTheme.onPrimary
+                          : AppTheme.textSecondary,
                     ),
                   ),
-                  ...buttons,
                 ],
               ),
+            ),
+          ),
+        ),
+    ];
+
+    return Container(
+      width: vertical ? 160 : null,
+      padding: EdgeInsets.all(vertical ? 8 : 6),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceCard,
+        borderRadius: BorderRadius.circular(
+          vertical ? AppTheme.radiusMedium : AppTheme.radiusLarge,
+        ),
+        border: Border.all(color: AppTheme.border),
+      ),
+      child: vertical
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 10, 8, 8),
+                  child: Text(
+                    'NAVEGAÇÃO',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.2,
+                      color: AppTheme.textMuted,
+                    ),
+                  ),
+                ),
+                for (final btn in buttons) ...[btn, const SizedBox(height: 4)],
+              ],
             )
           : Row(
-              spacing: 4,
-              children: [for (final button in buttons) Expanded(child: button)],
+              children: [for (final btn in buttons) Expanded(child: btn)],
             ),
     );
   }
@@ -774,7 +847,7 @@ class _WorkspaceState extends State<Workspace> {
       if (mounted) {
         setState(
           () => attachmentError(
-            'Não foi possível abrir ou preparar o arquivo selecionado.',
+            'Não foi possível preparar o arquivo selecionado.',
             forChat,
           ),
         );
@@ -806,8 +879,7 @@ class _WorkspaceState extends State<Workspace> {
     final request = text.isEmpty ? 'Analise o arquivo anexado.' : text;
     final question = file == null ? request : '$request\n📎 ${file.name}';
     final recent = turns.reversed.take(chatContext).toList().reversed;
-    String clip(String text) =>
-        text.length <= 420 ? text : text.substring(0, 420);
+    String clip(String t) => t.length <= 420 ? t : t.substring(0, 420);
     final context = jsonEncode([
       for (final turn in recent)
         {'usuario': clip(turn.question), 'assistente': clip(turn.answer)},
@@ -819,6 +891,7 @@ class _WorkspaceState extends State<Workspace> {
       chatError = '';
     });
     try {
+      await ai.ensureModelForCategory(3);
       await for (final chunk in ai.generate(
         qualityInstruction(
           'Você é o assistente local do AI Tools. Continue o diálogo em português quando apropriado. '
@@ -843,60 +916,59 @@ class _WorkspaceState extends State<Workspace> {
         });
       }
     } catch (error) {
-      if (mounted) setState(() => chatError = 'Falha no chat local.\n$error');
+      if (mounted) setState(() => chatError = 'Falha no chat local:\n$error');
     } finally {
       if (mounted) setState(() => generating = false);
     }
   }
 
-  Widget bubble(String speaker, String text) {
-    final fromUser = speaker == 'Você';
-    return Align(
-      alignment: fromUser ? Alignment.centerRight : Alignment.centerLeft,
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 580),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: fromUser ? const Color(0xff293827) : surface,
-              borderRadius: BorderRadius.only(
-                topLeft: const Radius.circular(18),
-                topRight: const Radius.circular(18),
-                bottomLeft: Radius.circular(fromUser ? 18 : 4),
-                bottomRight: Radius.circular(fromUser ? 4 : 18),
-              ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
+  List<Widget> chatView() => [
+    heading(
+      'Chat Local',
+      'Converse diretamente com o modelo Gemma 4 E2B no dispositivo.',
+    ),
+    if (turns.isEmpty && !generating) ...[
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: const [
+                  Icon(Icons.lightbulb_outline_rounded, color: AppTheme.primary),
+                  SizedBox(width: 10),
                   Text(
-                    speaker,
-                    style: const TextStyle(
-                      color: mint,
-                      fontSize: 12,
+                    'Comece uma conversa ou envie um anexo',
+                    style: TextStyle(
+                      fontSize: 15,
                       fontWeight: FontWeight.w700,
+                      color: AppTheme.textPrimary,
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  SelectableText(text),
                 ],
               ),
-            ),
+              const SizedBox(height: 12),
+              const Text(
+                'Você pode fazer perguntas, solicitar resumos, revisar códigos ou anexar imagens, áudios e documentos.',
+                style: TextStyle(color: AppTheme.textSecondary, fontSize: 13.5),
+              ),
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _suggestionChip('Como o Gemma 4 E2B funciona offline?'),
+                  _suggestionChip('Dê 3 dicas para melhorar foco e produtividade.'),
+                  _suggestionChip('Explique o que é inferência local de IA.'),
+                ],
+              ),
+            ],
           ),
         ),
       ),
-    );
-  }
-
-  List<Widget> chatView() => [
-    heading(
-      'Chat local',
-      'Converse com o Gemma. Os turnos recentes dão contexto à próxima resposta.',
-    ),
+      const SizedBox(height: 16),
+    ],
     if (turns.isNotEmpty)
       Align(
         alignment: Alignment.centerRight,
@@ -909,40 +981,58 @@ class _WorkspaceState extends State<Workspace> {
                   chatAttachment = null;
                   chatError = '';
                 }),
-          icon: const Icon(Icons.add),
-          label: const Text('Nova conversa'),
+          icon: const Icon(Icons.refresh_rounded, size: 18),
+          label: const Text('Limpar conversa'),
         ),
       ),
     for (final turn in turns) ...[
-      bubble('Você', turn.question),
-      bubble('Gemma', turn.answer),
+      ChatBubble(speaker: 'Você', text: turn.question),
+      ChatBubble(speaker: 'Gemma', text: turn.answer),
     ],
     if (generating && pendingQuestion.isNotEmpty) ...[
-      bubble('Você', pendingQuestion),
-      bubble('Gemma', chatAnswer.isEmpty ? 'Pensando…' : chatAnswer),
-      const LinearProgressIndicator(),
+      ChatBubble(speaker: 'Você', text: pendingQuestion),
+      ChatBubble(
+        speaker: 'Gemma',
+        text: chatAnswer.isEmpty ? 'Processando resposta…' : chatAnswer,
+        isPending: true,
+      ),
+      const Padding(
+        padding: EdgeInsets.symmetric(vertical: 8),
+        child: LinearProgressIndicator(color: AppTheme.primary),
+      ),
     ],
     if (chatError.isNotEmpty) errorText(chatError),
+    const SizedBox(height: 8),
     chatComposer(),
   ];
+
+  Widget _suggestionChip(String prompt) => ActionChip(
+    label: Text(prompt),
+    avatar: const Icon(Icons.arrow_outward_rounded, size: 14),
+    onPressed: busy
+        ? null
+        : () {
+            chatInput.text = prompt;
+            sendChat();
+          },
+  );
 
   Widget chatComposer() => Card(
     child: Padding(
       padding: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 8,
         children: [
-          if (chatAttachment case final file?)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: InputChip(
-                label: Text(file.name, overflow: TextOverflow.ellipsis),
-                onDeleted: busy
-                    ? null
-                    : () => setState(() => chatAttachment = null),
-              ),
+          if (chatAttachment case final file?) ...[
+            AttachmentPreview(
+              attachment: file,
+              compact: true,
+              onRemove: busy
+                  ? null
+                  : () => setState(() => chatAttachment = null),
             ),
+            const SizedBox(height: 8),
+          ],
           TextField(
             controller: chatInput,
             enabled: !busy,
@@ -950,24 +1040,47 @@ class _WorkspaceState extends State<Workspace> {
             minLines: 1,
             maxLength: 2500,
             onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(hintText: 'Escreva uma mensagem'),
+            decoration: InputDecoration(
+              hintText: 'Escreva uma mensagem ou pergunta…',
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+                borderSide: const BorderSide(color: AppTheme.border),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+                borderSide: const BorderSide(color: AppTheme.border),
+              ),
+            ),
           ),
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 8,
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               PopupMenuButton<AttachmentKind>(
                 enabled: !busy,
-                tooltip: 'Importar arquivo',
-                icon: const Icon(Icons.attach_file),
+                tooltip: 'Anexar arquivo',
+                icon: const Icon(Icons.attach_file_rounded),
                 onSelected: (kind) => pick(kind, forChat: true),
                 itemBuilder: (context) => [
                   for (final kind in AttachmentKind.values)
                     PopupMenuItem(
                       value: kind,
-                      child: Text(kind.type.label ?? kind.name),
+                      child: Row(
+                        children: [
+                          Icon(
+                            switch (kind) {
+                              AttachmentKind.image => Icons.image_outlined,
+                              AttachmentKind.video => Icons.videocam_outlined,
+                              AttachmentKind.audio => Icons.graphic_eq_rounded,
+                              AttachmentKind.document =>
+                                Icons.description_outlined,
+                            },
+                            size: 18,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(kind.type.label ?? kind.name),
+                        ],
+                      ),
                     ),
                 ],
               ),
@@ -975,17 +1088,17 @@ class _WorkspaceState extends State<Workspace> {
                 FilledButton.icon(
                   onPressed:
                       busy ||
-                          (chatInput.text.trim().isEmpty &&
-                              chatAttachment == null)
-                      ? null
-                      : sendChat,
-                  icon: const Icon(Icons.send),
+                              (chatInput.text.trim().isEmpty &&
+                                  chatAttachment == null)
+                          ? null
+                          : sendChat,
+                  icon: const Icon(Icons.arrow_upward_rounded, size: 18),
                   label: const Text('Enviar'),
                 )
               else
                 OutlinedButton.icon(
                   onPressed: () => navigate(5),
-                  icon: const Icon(Icons.memory),
+                  icon: const Icon(Icons.memory_rounded, size: 18),
                   label: const Text('Configurar modelo local'),
                 ),
             ],
@@ -994,6 +1107,7 @@ class _WorkspaceState extends State<Workspace> {
       ),
     ),
   );
+
   Widget heading(String title, String subtitle) => Padding(
     padding: const EdgeInsets.only(bottom: 20),
     child: Column(
@@ -1001,14 +1115,19 @@ class _WorkspaceState extends State<Workspace> {
       children: [
         Text(
           title,
-          style: Theme.of(context).textTheme.headlineMedium
-              ?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -1.1),
+          style: const TextStyle(
+            fontSize: 26,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.8,
+            color: AppTheme.textPrimary,
+          ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         Text(
           subtitle,
-          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          style: const TextStyle(
+            fontSize: 14.5,
+            color: AppTheme.textSecondary,
             height: 1.4,
           ),
         ),
@@ -1062,19 +1181,25 @@ class _WorkspaceState extends State<Workspace> {
                   )),
         )
         .toList();
+
     final (title, subtitle, accent) = switch (page) {
       1 => (
-        'Imagem e vídeo',
-        'Conceito, edição e análise visual.',
-        const Color(0xffc3b9ff),
+        'Mídia & Visão',
+        'Conceito, edição e análise visual de imagem e vídeo.',
+        AppTheme.mediaAccent,
       ),
       2 => (
-        'Som e voz',
-        'Do roteiro à exportação em MP3.',
-        const Color(0xffffcb9f),
+        'Som & Voz',
+        'Roteiros, edição de áudio e narrações em MP3.',
+        AppTheme.audioAccent,
       ),
-      _ => ('Palavra e ideia', 'Escrita, revisão e ideias com IA local.', mint),
+      _ => (
+        'Texto & Ideias',
+        'Geração, revisão, tradução e código com IA local.',
+        AppTheme.textAccent,
+      ),
     };
+
     return [
       StudioHero(
         title: title,
@@ -1082,79 +1207,111 @@ class _WorkspaceState extends State<Workspace> {
         index: page,
         accent: accent,
       ),
-      const SizedBox(height: 14),
+      const SizedBox(height: 16),
       Card(
-        clipBehavior: Clip.antiAlias,
         child: ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           onTap: busy ? null : () => navigate(5),
-          leading: Icon(Icons.memory_rounded, color: accent),
-          title: const Text('Gemma 4 E2B'),
+          leading: Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(Icons.memory_rounded, color: accent, size: 22),
+          ),
+          title: Text(
+            'Modelo: ${ai.getModelForCategory(page).name}',
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
           subtitle: Text(
             ai.installed
-                ? 'Pronto para usar no dispositivo'
-                : 'Configure o modelo local',
+                ? (ai.categoryAssignments.containsKey(page)
+                    ? 'Modelo específico atribuído a esta categoria'
+                    : 'Pronto para uso local no dispositivo')
+                : 'Modelo não configurado. Clique para baixar ou vincular.',
           ),
           trailing: const Icon(Icons.chevron_right_rounded),
         ),
       ),
-      const SizedBox(height: 16),
+      const SizedBox(height: 18),
       TextField(
         controller: search,
         onChanged: (_) => setState(() {}),
         decoration: InputDecoration(
-          hintText: 'Buscar em todas as ferramentas',
-          prefixIcon: const Icon(Icons.search),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(18)),
+          hintText: 'Buscar ferramentas por nome ou descrição…',
+          prefixIcon: const Icon(Icons.search_rounded),
           suffixIcon: query.isEmpty
               ? null
               : IconButton(
                   tooltip: 'Limpar busca',
                   onPressed: () => setState(search.clear),
-                  icon: const Icon(Icons.close),
+                  icon: const Icon(Icons.close_rounded),
                 ),
         ),
       ),
-      const SizedBox(height: 10),
-      Wrap(
-        spacing: 12,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        alignment: WrapAlignment.spaceBetween,
+      const SizedBox(height: 12),
+      Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           FilterChip(
-            avatar: Icon(onlyFavorites ? Icons.star : Icons.star_border),
+            avatar: Icon(
+              onlyFavorites ? Icons.star_rounded : Icons.star_border_rounded,
+              color: onlyFavorites ? AppTheme.primary : null,
+              size: 18,
+            ),
             label: const Text('Favoritos'),
             selected: onlyFavorites,
             onSelected: (value) => setState(() => onlyFavorites = value),
           ),
           Text(
-            '${items.length} ferramentas',
-            style: Theme.of(context).textTheme.labelMedium,
+            '${items.length} ${items.length == 1 ? 'ferramenta' : 'ferramentas'}',
+            style: const TextStyle(
+              color: AppTheme.textSecondary,
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+            ),
           ),
         ],
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: 14),
       if (items.isEmpty)
-        const Card(
-          child: ListTile(
-            leading: Icon(Icons.search_off),
-            title: Text('Nenhuma ferramenta encontrada'),
-            subtitle: Text('Altere a busca ou o filtro de favoritos.'),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: Column(
+              children: const [
+                Icon(
+                  Icons.search_off_rounded,
+                  size: 40,
+                  color: AppTheme.textMuted,
+                ),
+                SizedBox(height: 12),
+                Text(
+                  'Nenhuma ferramenta encontrada',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 16,
+                  ),
+                ),
+                SizedBox(height: 4),
+                Text(
+                  'Tente alterar os termos da busca ou desativar o filtro de favoritos.',
+                  style: TextStyle(color: AppTheme.textSecondary, fontSize: 13),
+                ),
+              ],
+            ),
           ),
         ),
       LayoutBuilder(
         builder: (context, constraints) {
           final columns = constraints.maxWidth >= 840
               ? 3
-              : constraints.maxWidth >= 560
-              ? 2
-              : 1;
+              : constraints.maxWidth >= 540
+                  ? 2
+                  : 1;
           final width = (constraints.maxWidth - 12 * (columns - 1)) / columns;
-          final height =
-              96.0 +
-              (MediaQuery.textScalerOf(context).scale(56) - 56).clamp(
-                0.0,
-                double.infinity,
-              );
+
           return Wrap(
             spacing: 12,
             runSpacing: 12,
@@ -1162,49 +1319,18 @@ class _WorkspaceState extends State<Workspace> {
               for (final item in items)
                 SizedBox(
                   width: width,
-                  height: height,
-                  child: Card(
-                    clipBehavior: Clip.antiAlias,
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 8,
-                      ),
-                      onTap: () => openTool(item),
-                      leading: Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: accent.withValues(alpha: .10),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Icon(item.icon, color: accent),
-                      ),
-                      title: Text(
-                        item.cardTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      subtitle: Text(
-                        item.cardDescription,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      trailing: IconButton(
-                        tooltip: favorites.contains(item)
-                            ? 'Remover favorito'
-                            : 'Favoritar ferramenta',
-                        onPressed: updatingFavorites
-                            ? null
-                            : () => toggleFavorite(item),
-                        icon: Icon(
-                          favorites.contains(item)
-                              ? Icons.star_rounded
-                              : Icons.star_border_rounded,
-                          color: favorites.contains(item) ? accent : null,
-                        ),
-                      ),
-                    ),
+                  child: ToolCard(
+                    tool: item,
+                    accent: switch (item.category) {
+                      1 => AppTheme.mediaAccent,
+                      2 => AppTheme.audioAccent,
+                      _ => AppTheme.textAccent,
+                    },
+                    isFavorite: favorites.contains(item),
+                    onTap: () => openTool(item),
+                    onToggleFavorite: updatingFavorites
+                        ? null
+                        : () => toggleFavorite(item),
                   ),
                 ),
             ],
@@ -1314,9 +1440,9 @@ class _WorkspaceState extends State<Workspace> {
         Tool.audioGenerate => await MediaExport.saveNarration(text, mp3Bitrate),
         _ => throw StateError('Exportação indisponível.'),
       };
-      if (saved) notice('Arquivo salvo.');
+      if (saved) notice('Arquivo exportado e salvo com sucesso.');
     } catch (error) {
-      if (mounted) setState(() => failure = 'Falha ao exportar.\n$error');
+      if (mounted) setState(() => failure = 'Falha ao exportar:\n$error');
     } finally {
       if (mounted) setState(() => exporting = false);
     }
@@ -1328,151 +1454,202 @@ class _WorkspaceState extends State<Workspace> {
       Tool.mediaGenerate when hasText && MediaExport.supportsImages =>
         'Criar cartaz PNG com o texto',
       Tool.audioGenerate when hasText && MediaExport.supportsAudio =>
-        'Gerar narração MP3 com voz offline',
+        'Gerar narração MP3 offline',
       Tool.imageEdit when attachment != null && MediaExport.supportsImages =>
         'Salvar imagem em preto e branco (PNG)',
       Tool.videoEdit when attachment != null && MediaExport.supportsVideo =>
         'Exportar vídeo inteiro ou recortar',
       Tool.audioEdit when attachment != null && MediaExport.supportsAudio =>
-        'Salvar MP3 com volume normalizado',
+        'Salvar MP3 normalizado',
       _ => null,
     };
     if (label == null) return null;
     return OutlinedButton.icon(
       onPressed: busy ? null : exportMedia,
-      icon: const Icon(Icons.save_alt),
+      icon: const Icon(Icons.save_alt_rounded),
       label: Text(label),
     );
   }
 
   List<Widget> toolView() => [
-    heading(tool.title, tool.description),
+    Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppTheme.primary.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: AppTheme.primary.withValues(alpha: 0.25),
+                ),
+              ),
+              child: Icon(tool.icon, color: AppTheme.primary, size: 24),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    tool.title,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    tool.description,
+                    style: const TextStyle(
+                      color: AppTheme.textSecondary,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+    const SizedBox(height: 16),
     if (tool.attachmentKind == null && input.text.isEmpty)
       Align(
         alignment: Alignment.centerLeft,
         child: ActionChip(
-          avatar: const Icon(Icons.lightbulb_outline, size: 18),
-          label: const Text('Experimentar um prompt'),
+          avatar: const Icon(Icons.lightbulb_outline_rounded, size: 16),
+          label: const Text('Preencher exemplo de prompt'),
           onPressed: busy
               ? null
-              : () => setState(() {
-                  input.text = switch (tool) {
-                    Tool.write => 'Escreva um e-mail curto convidando a equipe para uma sessão de ideias.',
-                    Tool.revise => 'Deixe esta frase mais clara: A gente vai ver isso mais pra frente quando puder.',
-                    Tool.summary => 'Resuma em dois tópicos: O projeto terminou na sexta. A equipe vai revisar os resultados na segunda.',
-                    Tool.translate => 'Traduza para o inglês: Vamos conversar amanhã sobre os próximos passos.',
-                    Tool.verifyText => 'Verifique gramática e coerência: As equipe foram entregar o relatório ontem, mas terminarão hoje.',
-                    Tool.code => 'Mostre como remover itens duplicados de uma lista em Dart.',
-                    Tool.ideas => 'Sugira cinco temas para uma oficina de criatividade com poucos recursos.',
-                    Tool.extract => 'Extraia data e responsável: Ana apresenta o plano no dia 12 de novembro.',
-                    Tool.mediaGenerate => 'Crie um roteiro visual curto sobre um café de bairro em uma manhã chuvosa.',
-                    Tool.audioGenerate => 'Escreva uma locução de abertura para um podcast de ciência.',
-                    _ => 'Explique como dividir um projeto grande em etapas.',
-                  };
-                }),
+              : () => setState(() => input.text = tool.promptSample),
         ),
       ),
+    const SizedBox(height: 10),
     if ((tool.attachmentKind ?? AttachmentKind.document) case final kind) ...[
-      OutlinedButton.icon(
-        onPressed: busy ? null : () => pick(kind),
-        icon: const Icon(Icons.attach_file),
-        label: Text(
-          picking
-              ? 'Abrindo arquivo…'
-              : switch (kind) {
-                  AttachmentKind.image => 'Selecionar imagem',
-                  AttachmentKind.video => 'Selecionar vídeo',
-                  AttachmentKind.audio => 'Importar áudio',
-                  AttachmentKind.document => 'Importar documento',
-                },
+      if (attachment == null)
+        OutlinedButton.icon(
+          onPressed: busy ? null : () => pick(kind),
+          icon: const Icon(Icons.attach_file_rounded),
+          label: Text(
+            picking
+                ? 'Abrindo arquivo…'
+                : switch (kind) {
+                    AttachmentKind.image => 'Selecionar imagem',
+                    AttachmentKind.video => 'Selecionar vídeo',
+                    AttachmentKind.audio => 'Importar áudio',
+                    AttachmentKind.document => 'Importar documento',
+                  },
+          ),
+        )
+      else
+        AttachmentPreview(
+          attachment: attachment!,
+          onRemove: busy ? null : () => setState(() => attachment = null),
         ),
-      ),
       if (kind == AttachmentKind.audio)
-        const Text(
-          'Importe áudio para exportar em MP3. A análise pelo Gemma aceita até 30 segundos.',
-        ),
-      if (kind == AttachmentKind.video)
-        Text(
-          Attachment.nativeExportSupported
-              ? 'A análise usa até três quadros, sem a faixa de áudio.'
-              : 'A análise usa um quadro do vídeo, sem a faixa de áudio.',
-        ),
-      if (attachment case final file?)
-        ListTile(
-          leading: const Icon(Icons.insert_drive_file_outlined),
-          title: Text(file.name),
-          trailing: IconButton(
-            onPressed: busy ? null : () => setState(() => attachment = null),
-            tooltip: 'Remover arquivo',
-            icon: const Icon(Icons.close),
+        const Padding(
+          padding: EdgeInsets.only(top: 4),
+          child: Text(
+            'Importe áudio para exportar em MP3. Análise pelo Gemma aceita até 30 segundos.',
+            style: TextStyle(color: AppTheme.textMuted, fontSize: 12),
           ),
         ),
-      const SizedBox(height: 12),
+      if (kind == AttachmentKind.video)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+            Attachment.nativeExportSupported
+                ? 'A análise usa até três quadros amostrados, sem áudio.'
+                : 'A análise usa um quadro do vídeo, sem áudio.',
+            style: const TextStyle(color: AppTheme.textMuted, fontSize: 12),
+          ),
+        ),
+      const SizedBox(height: 14),
     ],
     TextField(
       controller: input,
       enabled: !busy,
-      minLines: 5,
-      maxLines: 10,
+      minLines: 4,
+      maxLines: 8,
       maxLength: 4000,
       onChanged: (_) => setState(() {}),
       decoration: InputDecoration(
         labelText: 'Sua solicitação',
         alignLabelWithHint: true,
         hintText: tool == Tool.translate
-            ? 'Informe o idioma de destino e cole o texto.'
-            : 'Digite ou cole o texto aqui.',
+            ? 'Informe o idioma de destino e cole o texto…'
+            : 'Digite ou cole o texto aqui…',
       ),
     ),
-    const SizedBox(height: 12),
+    const SizedBox(height: 14),
     if (!ai.supported || !ai.installed)
       OutlinedButton.icon(
         onPressed: busy ? null : () => navigate(5),
-        icon: const Icon(Icons.memory),
-        label: const Text('Configurar modelo local'),
+        icon: const Icon(Icons.memory_rounded),
+        label: const Text('Configurar modelo local Gemma'),
       )
     else
       FilledButton.icon(
         onPressed:
             busy ||
-                (tool.attachmentKind != null
-                    ? attachment == null
-                    : input.text.trim().isEmpty && attachment == null)
-            ? null
-            : generate,
-        icon: const Icon(Icons.auto_awesome),
-        label: Text(generating ? 'Gerando no dispositivo…' : 'Gerar resposta'),
+                    (tool.attachmentKind != null
+                        ? attachment == null
+                        : input.text.trim().isEmpty && attachment == null)
+                ? null
+                : generate,
+        icon: const Icon(Icons.auto_awesome_rounded),
+        label: Text(generating ? 'Gerando resposta local…' : 'Gerar resposta'),
       ),
     if (generating)
       const Padding(
         padding: EdgeInsets.symmetric(vertical: 14),
-        child: LinearProgressIndicator(),
+        child: LinearProgressIndicator(color: AppTheme.primary),
       ),
     if (exporting)
-      const ListTile(
-        leading: SizedBox.square(
-          dimension: 24,
-          child: CircularProgressIndicator(),
+      const Padding(
+        padding: EdgeInsets.symmetric(vertical: 12),
+        child: Row(
+          children: [
+            SizedBox.square(
+              dimension: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            SizedBox(width: 12),
+            Text(
+              'Exportando arquivo…',
+              style: TextStyle(color: AppTheme.textSecondary),
+            ),
+          ],
         ),
-        title: Text('Exportando arquivo…'),
       ),
-    ?exportButton(),
-    if (MediaExport.supportsImages &&
-        tool == Tool.imageEdit &&
-        attachment != null)
-      OutlinedButton.icon(
-        onPressed: busy ? null : () => exportMedia(jpeg: true),
-        icon: const Icon(Icons.image_outlined),
-        label: const Text('Salvar imagem em preto e branco (JPG)'),
-      ),
-    if (MediaExport.supportsVideo &&
-        tool == Tool.mediaGenerate &&
-        exportText.isNotEmpty)
-      OutlinedButton.icon(
-        onPressed: busy ? null : () => exportMedia(videoPoster: true),
-        icon: const Icon(Icons.movie_outlined),
-        label: const Text('Criar vídeo com o cartaz'),
-      ),
+    const SizedBox(height: 10),
+    Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        if (exportButton() case final btn?) btn,
+        if (MediaExport.supportsImages &&
+            tool == Tool.imageEdit &&
+            attachment != null)
+          OutlinedButton.icon(
+            onPressed: busy ? null : () => exportMedia(jpeg: true),
+            icon: const Icon(Icons.image_outlined),
+            label: const Text('Salvar em preto e branco (JPG)'),
+          ),
+        if (MediaExport.supportsVideo &&
+            tool == Tool.mediaGenerate &&
+            exportText.isNotEmpty)
+          OutlinedButton.icon(
+            onPressed: busy ? null : () => exportMedia(videoPoster: true),
+            icon: const Icon(Icons.movie_outlined),
+            label: const Text('Criar vídeo com o cartaz'),
+          ),
+      ],
+    ),
     if (failure.isNotEmpty) errorText(failure),
     if (output.isNotEmpty) ...[
       const SizedBox(height: 20),
@@ -1483,24 +1660,41 @@ class _WorkspaceState extends State<Workspace> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Expanded(
-                    child: Text(
-                      'Resposta',
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
+                  Row(
+                    children: const [
+                      Icon(Icons.check_circle_outline, color: AppTheme.primary, size: 18),
+                      SizedBox(width: 8),
+                      Text(
+                        'Resposta',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.textPrimary,
+                        ),
+                      ),
+                    ],
                   ),
                   IconButton(
                     tooltip: 'Copiar resposta',
                     onPressed: () async {
                       await Clipboard.setData(ClipboardData(text: output));
-                      notice('Resposta copiada.');
+                      notice('Resposta copiada para a área de transferência.');
                     },
-                    icon: const Icon(Icons.copy),
+                    icon: const Icon(Icons.copy_rounded, size: 18),
                   ),
                 ],
               ),
-              SelectableText(output),
+              const Divider(height: 20),
+              SelectableText(
+                output,
+                style: const TextStyle(
+                  fontSize: 14.5,
+                  height: 1.5,
+                  color: AppTheme.textPrimary,
+                ),
+              ),
             ],
           ),
         ),
@@ -1510,26 +1704,40 @@ class _WorkspaceState extends State<Workspace> {
 
   List<Widget> historyView() => [
     heading(
-      'Histórico',
-      'Até 50 respostas recentes, salvas neste dispositivo.',
+      'Histórico Local',
+      'Até 50 respostas geradas recentemente, salvas no dispositivo.',
     ),
     if (history.isEmpty)
-      const Card(
-        child: ListTile(
-          leading: Icon(Icons.history),
-          title: Text('Nenhuma resposta salva'),
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            children: const [
+              Icon(Icons.history_rounded, size: 40, color: AppTheme.textMuted),
+              SizedBox(height: 12),
+              Text(
+                'Nenhuma resposta salva ainda',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+              ),
+              SizedBox(height: 4),
+              Text(
+                'Gere textos ou análises em qualquer ferramenta para visualizá-las aqui.',
+                style: TextStyle(color: AppTheme.textSecondary, fontSize: 13),
+              ),
+            ],
+          ),
         ),
       )
     else ...[
       Align(
         alignment: Alignment.centerRight,
         child: TextButton.icon(
-          icon: const Icon(Icons.delete_outline),
+          icon: const Icon(Icons.delete_outline_rounded, size: 18),
           label: const Text('Limpar histórico'),
           onPressed: () async {
             if (!await confirm(
                   'Limpar histórico?',
-                  'As respostas salvas serão apagadas deste dispositivo.',
+                  'Todas as respostas salvas serão apagadas deste dispositivo.',
                 ) ||
                 !mounted) {
               return;
@@ -1539,19 +1747,30 @@ class _WorkspaceState extends State<Workspace> {
           },
         ),
       ),
+      const SizedBox(height: 8),
       for (final entry in history)
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: Card(
             child: ListTile(
-              leading: Icon(entry.tool.icon, color: mint),
-              title: Text(entry.tool.title),
+              leading: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppTheme.primary.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(entry.tool.icon, color: AppTheme.primary, size: 20),
+              ),
+              title: Text(
+                entry.tool.title,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
               subtitle: Text(
                 entry.input,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
-              trailing: const Icon(Icons.chevron_right),
+              trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => openTool(entry.tool, entry),
             ),
           ),
@@ -1559,11 +1778,26 @@ class _WorkspaceState extends State<Workspace> {
     ],
   ];
 
-  Widget errorText(String message) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 12),
-    child: SelectableText(
-      message,
-      style: TextStyle(color: Theme.of(context).colorScheme.error),
+  Widget errorText(String message) => Container(
+    margin: const EdgeInsets.symmetric(vertical: 12),
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: Colors.redAccent.withValues(alpha: 0.1),
+      borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+      border: Border.all(color: Colors.redAccent.withValues(alpha: 0.3)),
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Icon(Icons.error_outline_rounded, color: Colors.redAccent, size: 18),
+        const SizedBox(width: 8),
+        Expanded(
+          child: SelectableText(
+            message,
+            style: const TextStyle(color: Colors.redAccent, fontSize: 13),
+          ),
+        ),
+      ],
     ),
   );
 
@@ -1607,7 +1841,14 @@ class _WorkspaceState extends State<Workspace> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-            child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+            child: Text(
+              title,
+              style: const TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 15,
+                color: AppTheme.textPrimary,
+              ),
+            ),
           ),
           for (final (index, item) in items.indexed) ...[
             if (index > 0) const Divider(height: 1, indent: 16, endIndent: 16),
@@ -1621,39 +1862,40 @@ class _WorkspaceState extends State<Workspace> {
   List<Widget> settingsView() => [
     heading(
       'Configurações',
-      'Preferências, exportação, privacidade e modelo de IA.',
+      'Preferências, modelo de IA, exportação e privacidade.',
     ),
     settingsSection('Qualidade da IA', [
       SwitchListTile(
         title: const Text('Modo Estúdio'),
         subtitle: const Text(
-          'Pede respostas mais cuidadosas e detalhadas ao Gemma. Pode demorar mais que o modo comum.',
+          'Instrui o Gemma a gerar respostas mais aprofundadas, detalhadas e conferidas.',
         ),
         value: studioMode,
+        activeColor: AppTheme.studioAccent,
         onChanged: busy
             ? null
             : (value) => updateSettings(() => studioMode = value),
       ),
     ]),
-    settingsSection('Áudio e vídeo', [
+    settingsSection('Áudio e Vídeo', [
       const ListTile(
         leading: Icon(Icons.audio_file_outlined),
-        title: Text('Formato de saída'),
-        subtitle: Text('Áudio em MP3, imagens em PNG ou JPG e vídeo em MP4.'),
+        title: Text('Formatos de exportação'),
+        subtitle: Text('Áudio em MP3, imagens em PNG/JPG e vídeo em MP4.'),
       ),
       if (MediaExport.usesDesktopEncoder)
         const ListTile(
-          leading: Icon(Icons.terminal),
-          title: Text('Codificação no computador'),
+          leading: Icon(Icons.terminal_rounded),
+          title: Text('Codificação local'),
           subtitle: Text(
-            'MP3 e MP4 usam o FFmpeg disponível no PATH. '
-            'A narração no Linux também usa o eSpeak NG.',
+            'Utiliza FFmpeg disponível no PATH. Narração no Linux utiliza eSpeak NG.',
           ),
         ),
       ListTile(
-        title: const Text('Qualidade do MP3'),
+        title: const Text('Taxa de bits do áudio MP3'),
         trailing: DropdownButton<int>(
           value: mp3Bitrate,
+          underline: const SizedBox(),
           onChanged: busy
               ? null
               : (value) {
@@ -1667,18 +1909,19 @@ class _WorkspaceState extends State<Workspace> {
       ),
       const ListTile(
         leading: Icon(Icons.video_file_outlined),
-        title: Text('Duração do vídeo'),
+        title: Text('Controle de duração'),
         subtitle: Text(
-          'Escolha a duração ao criar um cartaz em MP4. Na edição, exporte o vídeo inteiro ou informe o ponto de corte.',
+          'Defina a duração do cartaz em vídeo ou selecione o ponto de corte do vídeo original.',
         ),
       ),
     ]),
-    settingsSection('Chat e privacidade', [
+    settingsSection('Chat e Privacidade', [
       ListTile(
         title: const Text('Contexto do chat'),
-        subtitle: const Text('Turnos recentes enviados ao Gemma.'),
+        subtitle: const Text('Quantidade de turnos anteriores enviados ao modelo.'),
         trailing: DropdownButton<int>(
           value: chatContext,
+          underline: const SizedBox(),
           onChanged: busy
               ? null
               : (value) {
@@ -1692,26 +1935,192 @@ class _WorkspaceState extends State<Workspace> {
       ),
       SwitchListTile(
         title: const Text('Salvar histórico das ferramentas'),
-        subtitle: const Text('Guarda as próximas respostas neste dispositivo.'),
+        subtitle: const Text('Guarda as próximas respostas geradas no dispositivo.'),
         value: saveHistory,
+        activeColor: AppTheme.primary,
         onChanged: busy
             ? null
             : (value) => updateSettings(() => saveHistory = value),
       ),
       ListTile(
-        leading: const Icon(Icons.history),
-        title: const Text('Gerenciar histórico'),
+        leading: const Icon(Icons.history_rounded),
+        title: const Text('Abrir histórico'),
+        trailing: const Icon(Icons.chevron_right_rounded),
         onTap: busy ? null : () => navigate(4),
       ),
     ]),
-    ...modelView(),
-    const SizedBox(height: 16),
-    settingsSection('Preferências do aplicativo', [
+    settingsSection('Atribuição de Modelos por Categoria', [
+      const ListTile(
+        leading: Icon(Icons.alt_route_rounded, color: AppTheme.primary),
+        title: Text('Modelos Especializados por Categoria'),
+        subtitle: Text(
+          'Defina qual modelo processa cada tipo de ferramenta no app.',
+        ),
+      ),
+      for (final cat in ToolCategory.values)
+        ListTile(
+          leading: Icon(
+            cat.icon,
+            color: switch (cat.id) {
+              1 => AppTheme.mediaAccent,
+              2 => AppTheme.audioAccent,
+              _ => AppTheme.primary,
+            },
+          ),
+          title: Text(cat.title),
+          subtitle: Text(
+            'Modelo em uso: ${ai.getModelForCategory(cat.id).name}',
+          ),
+          trailing: DropdownButton<String?>(
+            value: ai.categoryAssignments[cat.id],
+            underline: const SizedBox(),
+            hint: const Text('Padrão (Geral)'),
+            onChanged: busy
+                ? null
+                : (chosenId) async {
+                    await ai.assignCategoryModel(cat.id, chosenId);
+                    setState(() {});
+                    notice('Atribuição de "${cat.title}" atualizada.');
+                  },
+            items: [
+              const DropdownMenuItem<String?>(
+                value: null,
+                child: Text('Padrão (Geral)'),
+              ),
+              for (final m in ai.models)
+                DropdownMenuItem<String?>(
+                  value: m.id,
+                  child: Text(m.name),
+                ),
+            ],
+          ),
+        ),
+    ]),
+    settingsSection('Modelos no Aplicativo (${ai.models.length})', [
+      for (final m in ai.models)
+        ListTile(
+          leading: Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: (m.id == ai.activeModelId)
+                  ? AppTheme.primary.withValues(alpha: 0.15)
+                  : AppTheme.surfaceElevated,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: (m.id == ai.activeModelId)
+                    ? AppTheme.primary.withValues(alpha: 0.3)
+                    : AppTheme.border,
+              ),
+            ),
+            child: Icon(
+              Icons.memory_rounded,
+              color: (m.id == ai.activeModelId)
+                  ? AppTheme.primary
+                  : AppTheme.textSecondary,
+              size: 20,
+            ),
+          ),
+          title: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  m.name,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (m.id == ai.activeModelId) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primary.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: const Text(
+                    'ATIVO',
+                    style: TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w800,
+                      color: AppTheme.primary,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          subtitle: Text(
+            m.path ?? 'Modelo padrão oficial do dispositivo',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
+          ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (m.id != ai.activeModelId)
+                TextButton(
+                  onPressed: busy
+                      ? null
+                      : () async {
+                          setState(() => changingModel = true);
+                          try {
+                            await ai.activateModel(m);
+                            notice('Modelo "${m.name}" definido como ativo.');
+                          } catch (e) {
+                            notice('Erro ao ativar: $e');
+                          } finally {
+                            if (mounted) {
+                              setState(() => changingModel = false);
+                            }
+                          }
+                        },
+                  child: const Text('Ativar'),
+                ),
+              if (!m.isBuiltIn)
+                IconButton(
+                  icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                  color: AppTheme.textMuted,
+                  tooltip: 'Remover modelo cadastrado',
+                  onPressed: busy
+                      ? null
+                      : () async {
+                          if (!await confirm(
+                                'Remover ${m.name}?',
+                                'O modelo será desvinculado do app. O arquivo no disco não será apagado.',
+                              ) ||
+                              !mounted) {
+                            return;
+                          }
+                          await ai.unregisterModel(m.id);
+                          setState(() {});
+                          notice('Modelo removido.');
+                        },
+                ),
+            ],
+          ),
+        ),
       ListTile(
-        leading: const Icon(Icons.restore),
-        title: const Text('Restaurar configurações padrão'),
+        leading: const Icon(
+          Icons.add_circle_outline_rounded,
+          color: AppTheme.primary,
+        ),
+        title: const Text('Cadastrar novo modelo local (.litertlm)'),
         subtitle: const Text(
-          'MP3 a 128 kbps, três turnos de contexto, histórico ativado e modo comum.',
+          'Vincule outro modelo LiteRT-LM salvo no computador.',
+        ),
+        onTap: busy ? null : _addNewModelDialog,
+      ),
+    ]),
+    ...modelView(),
+    const SizedBox(height: 12),
+    settingsSection('Preferências do Aplicativo', [
+      ListTile(
+        leading: const Icon(Icons.restore_rounded),
+        title: const Text('Restaurar padrões'),
+        subtitle: const Text(
+          'MP3 128 kbps, 3 turnos de contexto, histórico ativado e modo normal.',
         ),
         onTap: busy
             ? null
@@ -1724,60 +2133,278 @@ class _WorkspaceState extends State<Workspace> {
       ),
     ]),
   ];
+
   List<Widget> modelView() => [
     heading(
-      'Modelo local',
-      'Instale o Gemma para gerar respostas no dispositivo.',
+      'Modelo Local',
+      'Gerencie o modelo Gemma 4 E2B via Flutter Edge AI e LiteRT-LM.',
     ),
     Card(
       child: Padding(
-        padding: const EdgeInsets.all(22),
+        padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(Icons.memory, color: mint, size: 36),
-            const SizedBox(height: 12),
-            heading('Gemma 4 E2B', 'Flutter Edge AI · LiteRT-LM'),
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(Icons.memory_rounded, color: AppTheme.primary, size: 28),
+                ),
+                const SizedBox(width: 14),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: const [
+                    Text(
+                      'Gemma 4 E2B',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      'Flutter Edge AI · LiteRT-LM',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
             Text(
               ai.supported
-                  ? 'O download inicial exige internet e espaço para cerca de 2,6 GB. Após a instalação, a geração pode funcionar offline.'
-                  : 'A inferência desta versão está disponível nas plataformas nativas.',
+                  ? 'O download inicial exige conexão com a internet e cerca de 2,6 GB de armazenamento. Após instalado, funciona totalmente offline.'
+                  : 'Inferência local suportada nas plataformas nativas do sistema.',
+              style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13.5),
             ),
             if (modelFailure case final message?) errorText(message),
-            const SizedBox(height: 18),
+            const SizedBox(height: 16),
             if (changingModel) ...[
-              LinearProgressIndicator(value: progress == 0 ? null : progress),
+              LinearProgressIndicator(
+                value: progress == 0 ? null : progress,
+                color: AppTheme.primary,
+              ),
               const SizedBox(height: 10),
               Text(
                 ai.installed
                     ? 'Removendo modelo…'
                     : 'Instalando modelo… ${(progress * 100).round()}%',
+                style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13),
               ),
             ] else if (ai.supported && ai.installed) ...[
-              const Chip(
-                avatar: Icon(Icons.check_circle_outline),
-                label: Text('Instalado'),
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppTheme.primary.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: AppTheme.primary.withValues(alpha: 0.3),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: const [
+                        Icon(
+                          Icons.check_circle_outline,
+                          color: AppTheme.primary,
+                          size: 16,
+                        ),
+                        SizedBox(width: 6),
+                        Text(
+                          'Instalado e Pronto',
+                          style: TextStyle(
+                            color: AppTheme.primary,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Spacer(),
+                  OutlinedButton.icon(
+                    onPressed: busy ? null : () => changeModel(ModelAction.remove),
+                    icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                    label: const Text('Desvincular / Remover'),
+                  ),
+                ],
               ),
-              OutlinedButton.icon(
-                onPressed: () => changeModel(ModelAction.remove),
-                icon: const Icon(Icons.delete_outline),
-                label: const Text('Remover modelo'),
+              if (ai.linkedPath case final path?) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppTheme.surfaceElevated,
+                    borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+                    border: Border.all(color: AppTheme.border),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.link_rounded, color: AppTheme.primary, size: 20),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Modelo vinculado localmente',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.primary,
+                                letterSpacing: 0.4,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              path,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                color: AppTheme.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: busy ? null : () => changeModel(ModelAction.link),
+                    icon: const Icon(Icons.folder_open_rounded, size: 18),
+                    label: const Text('Vincular outro arquivo'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: scanningModels || busy ? null : () => scanForModels(),
+                    icon: scanningModels
+                        ? const SizedBox.square(
+                            dimension: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.search_rounded, size: 18),
+                    label: Text(
+                      scanningModels
+                          ? 'Escaneando PC…'
+                          : 'Procurar outros modelos no PC',
+                    ),
+                  ),
+                ],
               ),
             ] else if (ai.supported) ...[
-              FilledButton.icon(
-                onPressed: () => changeModel(ModelAction.download),
-                icon: const Icon(Icons.download),
-                label: const Text('Baixar modelo'),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  FilledButton.icon(
+                    onPressed: busy ? null : () => changeModel(ModelAction.download),
+                    icon: const Icon(Icons.download_rounded, size: 18),
+                    label: const Text('Baixar modelo (~2.6 GB)'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: busy ? null : () => changeModel(ModelAction.link),
+                    icon: const Icon(Icons.folder_open_rounded, size: 18),
+                    label: const Text('Vincular arquivo (.litertlm)'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: scanningModels || busy ? null : () => scanForModels(),
+                    icon: scanningModels
+                        ? const SizedBox.square(
+                            dimension: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.manage_search_rounded, size: 18),
+                    label: Text(
+                      scanningModels
+                          ? 'Procurando modelos…'
+                          : 'Procurar modelos no computador',
+                    ),
+                  ),
+                ],
               ),
-              if (const {
-                TargetPlatform.windows,
-                TargetPlatform.linux,
-                TargetPlatform.macOS,
-              }.contains(defaultTargetPlatform))
-                OutlinedButton.icon(
-                  onPressed: () => changeModel(ModelAction.link),
-                  icon: const Icon(Icons.folder_open),
-                  label: const Text('Usar modelo existente'),
+            ],
+            if (detectedModels.isNotEmpty) ...[
+              const SizedBox(height: 18),
+              const Divider(),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  const Icon(Icons.auto_awesome, color: AppTheme.primary, size: 18),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Modelos encontrados no computador (${detectedModels.length})',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                      color: AppTheme.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              for (final path in detectedModels)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppTheme.surfaceElevated,
+                    borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+                    border: Border.all(color: AppTheme.border),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.memory_rounded, color: AppTheme.textSecondary, size: 24),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              path.split(RegExp(r'[/\\]')).last,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13.5,
+                                color: AppTheme.textPrimary,
+                              ),
+                            ),
+                            Text(
+                              path,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: AppTheme.textMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton.tonal(
+                        onPressed: busy || (ai.linkedPath == path)
+                            ? null
+                            : () => linkSpecificModel(path),
+                        child: Text(ai.linkedPath == path ? 'Vinculado' : 'Vincular'),
+                      ),
+                    ],
+                  ),
                 ),
             ],
           ],
