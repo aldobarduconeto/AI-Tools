@@ -15,7 +15,9 @@ pluginManagement {
         maven {
             url = java.net.URI.create("https://maven-central.storage-download.googleapis.com/maven2/")
         }
-        mavenCentral()
+        maven {
+            url = java.net.URI.create("https://repo1.maven.org/maven2/")
+        }
         gradlePluginPortal()
     }
 }
