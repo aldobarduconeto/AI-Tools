@@ -72,13 +72,16 @@ class StudioHero extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 6),
-                        Text(
-                          label ?? 'ESTÚDIO 0${index + 1}',
-                          style: TextStyle(
-                            color: accent,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1.2,
-                            fontSize: 10.5,
+                        Flexible(
+                          child: Text(
+                            label ?? 'ESTÚDIO 0${index + 1}',
+                            style: TextStyle(
+                              color: accent,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.2,
+                              fontSize: 10.5,
+                            ),
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
                       ],

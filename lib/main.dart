@@ -25,11 +25,14 @@ class AiTools extends StatelessWidget {
   final LocalAi? localAi;
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'AI Tools',
-    debugShowCheckedModeBanner: false,
-    theme: AppTheme.darkTheme,
-    home: Workspace(localAi: localAi ?? LocalAi()),
+  Widget build(BuildContext context) => ValueListenableBuilder<Color>(
+    valueListenable: AppTheme.accentNotifier,
+    builder: (context, accent, _) => MaterialApp(
+      title: 'AI Tools',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.getDarkTheme(accent),
+      home: Workspace(localAi: localAi ?? LocalAi()),
+    ),
   );
 }
 
@@ -53,6 +56,8 @@ class _WorkspaceState extends State<Workspace> {
   bool studioMode = false;
   bool welcomeSeen = false;
   bool savingSettings = false;
+  int settingsTab = 0; // 0: Geral, 1: Aparência, 2: Modelos
+  Color accentColor = AppTheme.defaultPrimary;
 
   static const welcomeKey = 'ai_tools_welcome_seen';
   static const settingsKey = 'ai_tools_settings';
@@ -132,6 +137,12 @@ class _WorkspaceState extends State<Workspace> {
         }
         if (historyEnabled is bool) saveHistory = historyEnabled;
         studioMode = settings['studioMode'] == true;
+        final savedAccent = settings['accentColor'];
+        if (savedAccent is int) {
+          final color = Color(savedAccent);
+          accentColor = color;
+          AppTheme.setAccentColor(color);
+        }
       }
     } catch (_) {
       notice('Não foi possível carregar as preferências.');
@@ -582,7 +593,7 @@ class _WorkspaceState extends State<Workspace> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const StudioHero(
+                StudioHero(
                   title: 'Bem-vindo ao AI Tools',
                   description:
                       'Crie, resuma, edite e explore mídias com o Gemma no dispositivo.',
@@ -595,18 +606,18 @@ class _WorkspaceState extends State<Workspace> {
                   child: Padding(
                     padding: const EdgeInsets.all(16),
                     child: Column(
-                      children: const [
+                      children: [
                         ListTile(
                           leading: Icon(
                             Icons.folder_open_rounded,
                             color: AppTheme.primary,
                           ),
-                          title: Text('Acesso a arquivos'),
-                          subtitle: Text(
+                          title: const Text('Acesso a arquivos'),
+                          subtitle: const Text(
                             'Você seleciona arquivos diretamente pelo explorador do seu sistema.',
                           ),
                         ),
-                        Divider(),
+                        const Divider(),
                         ListTile(
                           leading: Icon(
                             Icons.download_rounded,
@@ -895,12 +906,15 @@ class _WorkspaceState extends State<Workspace> {
               color: selected ? AppTheme.primary : AppTheme.textMuted,
             ),
             const SizedBox(width: 10),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: selected ? AppTheme.primary : AppTheme.textSecondary,
+            Expanded(
+              child: Text(
+                label,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected ? AppTheme.primary : AppTheme.textSecondary,
+                ),
               ),
             ),
           ],
@@ -1034,10 +1048,10 @@ class _WorkspaceState extends State<Workspace> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
-                children: const [
+                children: [
                   Icon(Icons.lightbulb_outline_rounded, color: AppTheme.primary),
-                  SizedBox(width: 10),
-                  Text(
+                  const SizedBox(width: 10),
+                  const Text(
                     'Comece uma conversa ou envie um anexo',
                     style: TextStyle(
                       fontSize: 15,
@@ -1095,8 +1109,8 @@ class _WorkspaceState extends State<Workspace> {
         text: chatAnswer.isEmpty ? 'Processando resposta…' : chatAnswer,
         isPending: true,
       ),
-      const Padding(
-        padding: EdgeInsets.symmetric(vertical: 8),
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
         child: LinearProgressIndicator(color: AppTheme.primary),
       ),
     ],
@@ -1722,8 +1736,8 @@ class _WorkspaceState extends State<Workspace> {
         label: Text(generating ? 'Gerando resposta local…' : 'Gerar resposta'),
       ),
     if (generating)
-      const Padding(
-        padding: EdgeInsets.symmetric(vertical: 14),
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 14),
         child: LinearProgressIndicator(color: AppTheme.primary),
       ),
     if (exporting)
@@ -1780,10 +1794,10 @@ class _WorkspaceState extends State<Workspace> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Row(
-                    children: const [
+                    children: [
                       Icon(Icons.check_circle_outline, color: AppTheme.primary, size: 18),
-                      SizedBox(width: 8),
-                      Text(
+                      const SizedBox(width: 8),
+                      const Text(
                         'Resposta',
                         style: TextStyle(
                           fontSize: 16,
@@ -1920,7 +1934,7 @@ class _WorkspaceState extends State<Workspace> {
 
   Future<void> updateSettings(VoidCallback update) async {
     if (busy) return;
-    final old = (mp3Bitrate, chatContext, saveHistory, studioMode);
+    final old = (mp3Bitrate, chatContext, saveHistory, studioMode, accentColor);
     setState(() {
       savingSettings = true;
       update();
@@ -1933,6 +1947,7 @@ class _WorkspaceState extends State<Workspace> {
           'chatContext': chatContext,
           'saveHistory': saveHistory,
           'studioMode': studioMode,
+          'accentColor': accentColor.toARGB32(),
         }),
       );
     } catch (_) {
@@ -1942,6 +1957,8 @@ class _WorkspaceState extends State<Workspace> {
           chatContext = old.$2;
           saveHistory = old.$3;
           studioMode = old.$4;
+          accentColor = old.$5;
+          AppTheme.setAccentColor(old.$5);
         });
       }
       notice('Não foi possível salvar as configurações.');
@@ -1979,8 +1996,83 @@ class _WorkspaceState extends State<Workspace> {
   List<Widget> settingsView() => [
     heading(
       'Configurações',
-      'Preferências, modelo de IA, exportação e privacidade.',
+      'Preferências gerais, aparência visual e modelos de IA.',
     ),
+    _settingsTabBar(),
+    ...switch (settingsTab) {
+      1 => _appearanceSettings(),
+      2 => _modelsSettings(),
+      _ => _generalSettings(),
+    },
+  ];
+
+  Widget _settingsTabBar() {
+    const tabs = [
+      ('Geral', Icons.tune_rounded),
+      ('Aparência', Icons.palette_outlined),
+      ('Modelos', Icons.memory_rounded),
+    ];
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 20),
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceCard,
+        borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+        border: Border.all(color: AppTheme.border),
+      ),
+      child: Row(
+        children: [
+          for (final (index, (label, icon)) in tabs.indexed)
+            Expanded(
+              child: Semantics(
+                selected: settingsTab == index,
+                child: InkWell(
+                  onTap: busy ? null : () => setState(() => settingsTab = index),
+                  borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    decoration: BoxDecoration(
+                      color: settingsTab == index
+                          ? AppTheme.primary
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          icon,
+                          size: 18,
+                          color: settingsTab == index
+                              ? AppTheme.onPrimary
+                              : AppTheme.textSecondary,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          label,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: settingsTab == index
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                            color: settingsTab == index
+                                ? AppTheme.onPrimary
+                                : AppTheme.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _generalSettings() => [
     settingsSection('Qualidade da IA', [
       SwitchListTile(
         title: const Text('Modo Estúdio'),
@@ -2066,11 +2158,348 @@ class _WorkspaceState extends State<Workspace> {
         onTap: busy ? null : () => navigate(5),
       ),
     ]),
+    settingsSection('Preferências do Aplicativo', [
+      ListTile(
+        leading: const Icon(Icons.restore_rounded),
+        title: const Text('Restaurar padrões'),
+        subtitle: const Text(
+          'MP3 128 kbps, 3 turnos de contexto, histórico ativado, modo normal e cor de destaque original.',
+        ),
+        onTap: busy
+            ? null
+            : () => updateSettings(() {
+                mp3Bitrate = 128;
+                chatContext = 3;
+                saveHistory = true;
+                studioMode = false;
+                accentColor = AppTheme.defaultPrimary;
+                AppTheme.setAccentColor(AppTheme.defaultPrimary);
+              }),
+      ),
+    ]),
+  ];
+
+  List<Widget> _appearanceSettings() => [
+    settingsSection('Cor de Destaque', [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Escolha a cor de destaque principal do AI Tools. Ela personaliza dinamicamente as abas ativas, botões, ícones, seletores e indicadores de status em todo o aplicativo.',
+              style: TextStyle(
+                fontSize: 13.5,
+                color: AppTheme.textSecondary,
+                height: 1.45,
+              ),
+            ),
+            const SizedBox(height: 18),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                for (final option in AppTheme.presetAccentColors)
+                  _accentColorChip(option),
+              ],
+            ),
+            const SizedBox(height: 18),
+            Wrap(
+              spacing: 12,
+              runSpacing: 10,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: busy ? null : _pickCustomColorDialog,
+                  icon: const Icon(Icons.colorize_rounded, size: 18),
+                  label: const Text('Cor personalizada (Hex)'),
+                ),
+                TextButton.icon(
+                  onPressed: busy ||
+                          accentColor.toARGB32() ==
+                              AppTheme.defaultPrimary.toARGB32()
+                      ? null
+                      : () {
+                          updateSettings(() {
+                            accentColor = AppTheme.defaultPrimary;
+                            AppTheme.setAccentColor(AppTheme.defaultPrimary);
+                          });
+                          notice('Cor de destaque restaurada para o padrão.');
+                        },
+                  icon: const Icon(Icons.restore_rounded, size: 18),
+                  label: const Text('Restaurar cor padrão'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ]),
+    settingsSection('Demonstração em Tempo Real', [
+      Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Pré-visualização dos componentes do AI Tools com a cor selecionada:',
+              style: TextStyle(fontSize: 13, color: AppTheme.textSecondary),
+            ),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                FilledButton.icon(
+                  onPressed: () {},
+                  icon: const Icon(Icons.bolt_rounded, size: 18),
+                  label: const Text('Ação Principal'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () {},
+                  icon: const Icon(Icons.check_rounded, size: 18),
+                  label: const Text('Ação Secundária'),
+                ),
+                FilterChip(
+                  label: const Text('Tag Selecionada'),
+                  selected: true,
+                  avatar: const Icon(Icons.star_rounded, size: 16),
+                  onSelected: (_) {},
+                ),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primary.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(
+                      color: AppTheme.primary.withValues(alpha: 0.3),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.check_circle_outline,
+                        color: AppTheme.primary,
+                        size: 16,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'STATUS ATIVO',
+                        style: TextStyle(
+                          color: AppTheme.primary,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: 0.65,
+                color: AppTheme.primary,
+                backgroundColor: AppTheme.surfaceElevated,
+                minHeight: 6,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ]),
+  ];
+
+  Widget _accentColorChip(AccentColorOption option) {
+    final isSelected = accentColor.toARGB32() == option.color.toARGB32();
+    return InkWell(
+      onTap: busy
+          ? null
+          : () {
+              updateSettings(() {
+                accentColor = option.color;
+                AppTheme.setAccentColor(option.color);
+              });
+              notice('Cor de destaque alterada para "${option.name}".');
+            },
+      borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? option.color.withValues(alpha: 0.16)
+              : AppTheme.surfaceElevated,
+          borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+          border: Border.all(
+            color: isSelected ? option.color : AppTheme.border,
+            width: isSelected ? 1.5 : 1,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 18,
+              height: 18,
+              decoration: BoxDecoration(
+                color: option.color,
+                shape: BoxShape.circle,
+                boxShadow: isSelected
+                    ? [
+                        BoxShadow(
+                          color: option.color.withValues(alpha: 0.5),
+                          blurRadius: 6,
+                          spreadRadius: 1,
+                        ),
+                      ]
+                    : null,
+              ),
+              child: isSelected
+                  ? Icon(
+                      Icons.check_rounded,
+                      size: 13,
+                      color: option.color.computeLuminance() > 0.45
+                          ? Colors.black
+                          : Colors.white,
+                    )
+                  : null,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              option.name,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                color:
+                    isSelected ? AppTheme.textPrimary : AppTheme.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickCustomColorDialog() async {
+    final hexController = TextEditingController(
+      text: accentColor
+          .toARGB32()
+          .toRadixString(16)
+          .padLeft(8, '0')
+          .substring(2)
+          .toUpperCase(),
+    );
+    String? errorMsg;
+    Color previewColor = accentColor;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          void validateAndPreview(String val) {
+            final clean = val.replaceAll('#', '').trim();
+            if (clean.length == 6) {
+              final parsed = int.tryParse('FF$clean', radix: 16);
+              if (parsed != null) {
+                setDialogState(() {
+                  previewColor = Color(parsed);
+                  errorMsg = null;
+                });
+                return;
+              }
+            }
+            setDialogState(() {
+              errorMsg =
+                  'Formato inválido. Use 6 caracteres hexadecimais (ex: 2EE59D).';
+            });
+          }
+
+          return AlertDialog(
+            title: const Text('Cor de Destaque Personalizada'),
+            content: SizedBox(
+              width: 360,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Digite o código hexadecimal da cor desejada para o aplicativo:',
+                    style:
+                        TextStyle(fontSize: 13.5, color: AppTheme.textSecondary),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: previewColor,
+                          borderRadius:
+                              BorderRadius.circular(AppTheme.radiusSmall),
+                          border: Border.all(color: AppTheme.border),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: TextField(
+                          controller: hexController,
+                          decoration: InputDecoration(
+                            prefixText: '# ',
+                            hintText: 'RRGGBB',
+                            errorText: errorMsg,
+                            isDense: true,
+                          ),
+                          onChanged: validateAndPreview,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogCtx).pop(),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                onPressed: errorMsg != null
+                    ? null
+                    : () {
+                        final clean =
+                            hexController.text.replaceAll('#', '').trim();
+                        final parsed = int.tryParse('FF$clean', radix: 16);
+                        if (parsed != null) {
+                          final newColor = Color(parsed);
+                          updateSettings(() {
+                            accentColor = newColor;
+                            AppTheme.setAccentColor(newColor);
+                          });
+                          notice('Cor personalizada aplicada com sucesso.');
+                        }
+                        Navigator.of(dialogCtx).pop();
+                      },
+                child: const Text('Aplicar'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  List<Widget> _modelsSettings() => [
     settingsSection('Atribuição de Modelos por Categoria', [
-      const ListTile(
+      ListTile(
         leading: Icon(Icons.alt_route_rounded, color: AppTheme.primary),
-        title: Text('Modelos Especializados por Categoria'),
-        subtitle: Text(
+        title: const Text('Modelos Especializados por Categoria'),
+        subtitle: const Text(
           'Defina qual modelo processa cada tipo de ferramenta no app.',
         ),
       ),
@@ -2156,7 +2585,7 @@ class _WorkspaceState extends State<Workspace> {
                     color: AppTheme.primary.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(4),
                   ),
-                  child: const Text(
+                  child: Text(
                     'ATIVO',
                     style: TextStyle(
                       fontSize: 9,
@@ -2220,7 +2649,7 @@ class _WorkspaceState extends State<Workspace> {
           ),
         ),
       ListTile(
-        leading: const Icon(
+        leading: Icon(
           Icons.add_circle_outline_rounded,
           color: AppTheme.primary,
         ),
@@ -2232,24 +2661,6 @@ class _WorkspaceState extends State<Workspace> {
       ),
     ]),
     ...modelView(),
-    const SizedBox(height: 12),
-    settingsSection('Preferências do Aplicativo', [
-      ListTile(
-        leading: const Icon(Icons.restore_rounded),
-        title: const Text('Restaurar padrões'),
-        subtitle: const Text(
-          'MP3 128 kbps, 3 turnos de contexto, histórico ativado e modo normal.',
-        ),
-        onTap: busy
-            ? null
-            : () => updateSettings(() {
-                mp3Bitrate = 128;
-                chatContext = 3;
-                saveHistory = true;
-                studioMode = false;
-              }),
-      ),
-    ]),
   ];
 
   List<Widget> modelView() => [
@@ -2271,7 +2682,7 @@ class _WorkspaceState extends State<Workspace> {
                     color: AppTheme.primary.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(Icons.memory_rounded, color: AppTheme.primary, size: 28),
+                  child: Icon(Icons.memory_rounded, color: AppTheme.primary, size: 28),
                 ),
                 const SizedBox(width: 14),
                 Column(
@@ -2331,13 +2742,13 @@ class _WorkspaceState extends State<Workspace> {
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
-                      children: const [
+                      children: [
                         Icon(
                           Icons.check_circle_outline,
                           color: AppTheme.primary,
                           size: 16,
                         ),
-                        SizedBox(width: 6),
+                        const SizedBox(width: 6),
                         Text(
                           'Instalado e Pronto',
                           style: TextStyle(
@@ -2368,13 +2779,13 @@ class _WorkspaceState extends State<Workspace> {
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.link_rounded, color: AppTheme.primary, size: 20),
+                      Icon(Icons.link_rounded, color: AppTheme.primary, size: 20),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
+                            Text(
                               'Modelo vinculado localmente',
                               style: TextStyle(
                                 fontSize: 11,
@@ -2464,7 +2875,7 @@ class _WorkspaceState extends State<Workspace> {
               const SizedBox(height: 8),
               Row(
                 children: [
-                  const Icon(Icons.auto_awesome, color: AppTheme.primary, size: 18),
+                  Icon(Icons.auto_awesome, color: AppTheme.primary, size: 18),
                   const SizedBox(width: 8),
                   Text(
                     'Modelos encontrados no computador (${detectedModels.length})',

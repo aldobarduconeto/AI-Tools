@@ -106,7 +106,7 @@ class _ChatBubbleState extends State<ChatBubble> {
                               color: AppTheme.primary.withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(4),
                             ),
-                            child: const Text(
+                            child: Text(
                               'Gemma 4 E2B',
                               style: TextStyle(
                                 color: AppTheme.primary,
