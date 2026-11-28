@@ -106,11 +106,47 @@ enum Tool {
     Icons.closed_caption_outlined,
     'Descreva os elementos visíveis. Crie texto alternativo acessível ou uma legenda conforme o pedido. Evite inferências desnecessárias.',
   ),
+  customApp(
+    'Criar App Sob Medida',
+    'Personalize stack, visual, telas e regras para gerar seu aplicativo.',
+    Icons.dashboard_customize_rounded,
+    'Você é um arquiteto e engenheiro de software sênior. Projete a arquitetura, estrutura de arquivos, componentes e código de produção para o aplicativo solicitado, seguindo todas as tecnologias, diretrizes de design e regras especificadas.',
+  ),
   code(
-    'Código',
-    'Gere, revise ou explique código.',
+    'Gerar componente',
+    'Crie componentes de UI, telas e funções utilitárias.',
     Icons.code_rounded,
-    'Ajude com programação. Use a linguagem solicitada e explique as decisões relevantes.',
+    'Gere código limpo, modular e pronto para uso na linguagem solicitada, com boas práticas e comentários explicativos.',
+  ),
+  codeRefactor(
+    'Refatorar código',
+    'Melhore legibilidade, padrões limpos e performance.',
+    Icons.auto_fix_high_rounded,
+    'Refatore o código aplicando Clean Code, SOLID e padrões modernos. Explique sucintamente o que foi otimizado.',
+  ),
+  codeExplain(
+    'Explicar & Documentar',
+    'Entenda lógicas complexas e gere documentação técnica.',
+    Icons.menu_book_rounded,
+    'Explique detalhadamente o funcionamento do código, fluxo de dados e gere documentação no formato padrão da linguagem.',
+  ),
+  codeDebug(
+    'Corrigir bugs',
+    'Identifique falhas e receba a solução corrigida.',
+    Icons.bug_report_outlined,
+    'Analise o erro ou comportamento inesperado, aponte a causa raiz e forneça o código corrigido com explicação.',
+  ),
+  codeTests(
+    'Gerar testes',
+    'Crie testes unitários e cenários de borda.',
+    Icons.checklist_rounded,
+    'Escreva testes unitários completos com mocks, asserções claras e testes para casos de sucesso e de erro.',
+  ),
+  codeConvert(
+    'Converter linguagem',
+    'Migre código entre diferentes linguagens de programação.',
+    Icons.transform_rounded,
+    'Converta o código para a linguagem solicitada preservando a lógica e usando as convenções e bibliotecas idiomáticas da linguagem de destino.',
   );
 
   const Tool(this.title, this.description, this.icon, this.instruction);
@@ -120,7 +156,7 @@ enum Tool {
   final String instruction;
   final IconData icon;
 
-  /// 0 = Texto & Ideias, 1 = Mídia & Vídeo, 2 = Áudio & Som
+  /// 0 = Texto & Ideias, 1 = Mídia & Vídeo, 2 = Áudio & Som, 3 = Código & Dev
   int get category => switch (this) {
     mediaGenerate ||
     imageEdit ||
@@ -129,6 +165,13 @@ enum Tool {
     videoVerify ||
     captions => 1,
     audioGenerate || audioEdit || audioVerify => 2,
+    customApp ||
+    code ||
+    codeRefactor ||
+    codeExplain ||
+    codeDebug ||
+    codeTests ||
+    codeConvert => 3,
     _ => 0,
   };
 
@@ -142,6 +185,13 @@ enum Tool {
     imageEdit => 'Sugestões e filtro visual.',
     videoEdit => 'Sugestões e cortes.',
     imageVerify => 'Confira detalhes visíveis.',
+    customApp => 'Defina stack, design e regras personalizadas.',
+    code => 'Crie interfaces e funções prontas para rodar.',
+    codeRefactor => 'Melhore legibilidade e padrões de código.',
+    codeExplain => 'Entenda lógicas e gere documentação.',
+    codeDebug => 'Identifique falhas e receba correções.',
+    codeTests => 'Crie testes unitários e casos de borda.',
+    codeConvert => 'Migre código entre diferentes linguagens.',
     _ => description,
   };
 
@@ -158,7 +208,13 @@ enum Tool {
     Tool.summary => 'Resuma em dois tópicos: O projeto terminou na sexta. A equipe vai revisar os resultados na segunda.',
     Tool.translate => 'Traduza para o inglês: Vamos conversar amanhã sobre os próximos passos.',
     Tool.verifyText => 'Verifique gramática e coerência: As equipe foram entregar o relatório ontem, mas terminarão hoje.',
-    Tool.code => 'Mostre como remover itens duplicados de uma lista em Dart.',
+    Tool.customApp => 'Aplicativo: Finanças Pessoais. Stack: Flutter/Dart. Visual: Dark Theme moderno. Recursos: Gestão de transações, gráficos de despesas por categoria e persistência local SQLite.',
+    Tool.code => 'Crie um widget de card de estatística moderno em Flutter com indicador de progresso e gradiente sutil.',
+    Tool.codeRefactor => 'Refatore esta função para torná-la mais legível e eficiente, tratando possíveis exceções e casos nulos.',
+    Tool.codeExplain => 'Explique como este algoritmo funciona passo a passo e adicione docstrings completas.',
+    Tool.codeDebug => 'Encontre o bug neste trecho que causa loop infinito ou estouro de memória e forneça a correção.',
+    Tool.codeTests => 'Escreva testes unitários para a classe de autenticação cobrindo login bem-sucedido, senha inválida e timeout de rede.',
+    Tool.codeConvert => 'Converta esta função escrita em Python para TypeScript com tipagem estrita.',
     Tool.ideas => 'Sugira cinco temas para uma oficina de criatividade com poucos recursos.',
     Tool.extract => 'Extraia data e responsável: Ana apresenta o plano no dia 12 de novembro.',
     Tool.mediaGenerate => 'Crie um roteiro visual curto sobre um café de bairro em uma manhã chuvosa.',
@@ -209,7 +265,8 @@ enum ToolCategory {
   text(0, 'Texto & Ideias', Icons.text_fields_rounded),
   media(1, 'Mídia & Visão', Icons.image_outlined),
   audio(2, 'Áudio & Som', Icons.graphic_eq_rounded),
-  chat(3, 'Chat & Assistente', Icons.chat_bubble_outline_rounded);
+  code(3, 'Código & Dev', Icons.code_rounded),
+  chat(4, 'Chat & Assistente', Icons.chat_bubble_outline_rounded);
 
   const ToolCategory(this.id, this.title, this.icon);
   final int id;
@@ -219,7 +276,8 @@ enum ToolCategory {
   static ToolCategory fromId(int id) => switch (id) {
     1 => ToolCategory.media,
     2 => ToolCategory.audio,
-    3 => ToolCategory.chat,
+    3 => ToolCategory.code,
+    4 => ToolCategory.chat,
     _ => ToolCategory.text,
   };
 }

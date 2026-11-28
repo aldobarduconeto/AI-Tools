@@ -21,6 +21,7 @@ class AppTheme {
   static const textAccent = Color(0xFF2EE59D); // Verde menta
   static const mediaAccent = Color(0xFF9381FF); // Lavanda vibrante
   static const audioAccent = Color(0xFFFFB066); // Âmbar quente
+  static const codeAccent = Color(0xFF38BDF8); // Azul celeste / Dev
   static const studioAccent = Color(0xFFFFC837); // Dourado estúdio
 
   // Textos

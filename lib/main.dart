@@ -13,6 +13,8 @@ import 'studio_hero.dart';
 import 'theme/app_theme.dart';
 import 'widgets/attachment_preview.dart';
 import 'widgets/chat_bubble.dart';
+import 'widgets/custom_app_configurator.dart';
+import 'widgets/mac_title_bar.dart';
 import 'widgets/tool_card.dart';
 
 void main() => runApp(const AiTools());
@@ -66,7 +68,7 @@ class _WorkspaceState extends State<Workspace> {
   bool onlyFavorites = false;
   bool updatingFavorites = false;
   Tool tool = Tool.chat;
-  int page = 0; // 0: Texto, 1: Mídia, 2: Áudio, 3: Chat, 4: Histórico, 5: Configurações
+  int page = 0; // 0: Texto, 1: Mídia, 2: Áudio, 3: Código, 4: Chat, 5: Histórico, 6: Configurações
   bool editor = false;
   Attachment? attachment;
   bool picking = false;
@@ -462,165 +464,94 @@ class _WorkspaceState extends State<Workspace> {
     }
 
     return PopScope(
-      canPop: !editor && page < 4 && !busy,
+      canPop: !editor && page < 5 && !busy,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !busy) {
           setState(() {
-            if (page >= 4) page = 0;
+            if (page >= 5) page = 0;
             editor = false;
           });
         }
       },
       child: Scaffold(
-        appBar: AppBar(
-          leading: editor || page >= 4
-              ? IconButton(
-                  tooltip: 'Voltar',
-                  onPressed: busy
-                      ? null
-                      : () => setState(() {
-                          if (page >= 4) page = 0;
-                          editor = false;
-                        }),
-                  icon: const Icon(Icons.arrow_back_rounded),
-                )
-              : Padding(
-                  padding: const EdgeInsets.only(left: 16),
-                  child: Center(
-                    child: Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: AppTheme.border),
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: Image.asset(
-                          'assets/branding/app_icon.png',
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-          title: Row(
-            children: [
-              Text(
-                editor
-                    ? tool.title
-                    : switch (page) {
-                        3 => 'Chat com Gemma',
-                        4 => 'Histórico',
-                        5 => 'Configurações',
-                        _ => 'AI Tools',
-                      },
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              if (!editor && page < 3) ...[
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: ai.installed
-                        ? AppTheme.primary.withValues(alpha: 0.12)
-                        : Colors.orangeAccent.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: ai.installed
-                          ? AppTheme.primary.withValues(alpha: 0.3)
-                          : Colors.orangeAccent.withValues(alpha: 0.3),
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 6,
-                        height: 6,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: ai.installed
-                              ? AppTheme.primary
-                              : Colors.orangeAccent,
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        ai.installed ? 'Gemma pronto' : 'Offline',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: ai.installed
-                              ? AppTheme.primary
-                              : Colors.orangeAccent,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ],
-          ),
+        appBar: MacTitleBar(
+          title: editor
+              ? tool.title
+              : switch (page) {
+                  4 => 'Chat com Gemma',
+                  5 => 'Histórico',
+                  6 => 'Configurações',
+                  _ => 'AI Tools',
+                },
+          showBackButton: editor || page >= 5,
+          onBack: busy
+              ? null
+              : () => setState(() {
+                  if (page >= 5) page = 0;
+                  editor = false;
+                }),
+          isGemmaInstalled: ai.installed,
+          isCatalog: !editor && page < 4,
           actions: [
             if (studioMode)
               IconButton(
                 tooltip: 'Modo Estúdio ativado',
-                onPressed: busy || loading ? null : () => navigate(5),
+                onPressed: busy || loading ? null : () => navigate(6),
                 icon: const Icon(
                   Icons.auto_awesome,
                   color: AppTheme.studioAccent,
+                  size: 19,
                 ),
               ),
             IconButton(
               tooltip: 'Histórico',
-              onPressed: busy || loading ? null : () => navigate(4),
+              onPressed: busy || loading ? null : () => navigate(5),
               icon: Icon(
-                page == 4 ? Icons.history_rounded : Icons.history_outlined,
-                color: page == 4 ? AppTheme.primary : null,
+                page == 5 ? Icons.history_rounded : Icons.history_outlined,
+                color: page == 5 ? AppTheme.primary : null,
+                size: 19,
               ),
             ),
             IconButton(
               tooltip: 'Configurações',
-              onPressed: busy || loading ? null : () => navigate(5),
+              onPressed: busy || loading ? null : () => navigate(6),
               icon: Icon(
-                page == 5 ? Icons.settings_rounded : Icons.settings_outlined,
-                color: page == 5 ? AppTheme.primary : null,
+                page == 6 ? Icons.settings_rounded : Icons.settings_outlined,
+                color: page == 6 ? AppTheme.primary : null,
+                size: 19,
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 4),
           ],
         ),
         body: SafeArea(
           bottom: wide,
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (wide)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 0, 16),
-                  child: _buildNavigation(vertical: true),
-                ),
+                _buildNavigation(vertical: true),
               Expanded(
                 child: loading
                     ? const Center(
                         child: CircularProgressIndicator(strokeWidth: 2.5),
                       )
-                    : Center(
+                    : Align(
+                        alignment: Alignment.topCenter,
                         child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 1040),
+                          constraints: const BoxConstraints(maxWidth: 1440),
                           child: ListView(
                             key: ValueKey((page, editor, tool)),
                             padding: EdgeInsets.fromLTRB(
-                              wide ? 28 : 16,
-                              12,
-                              wide ? 28 : 16,
+                              wide ? 32 : 16,
+                              14,
+                              wide ? 32 : 16,
                               32,
                             ),
                             children: switch (page) {
-                              3 => chatView(),
-                              4 => historyView(),
-                              5 => settingsView(),
+                              4 => chatView(),
+                              5 => historyView(),
+                              6 => settingsView(),
                               _ => editor ? toolView() : catalog(),
                             },
                           ),
@@ -641,6 +572,7 @@ class _WorkspaceState extends State<Workspace> {
   }
 
   Widget _buildWelcomeView() => Scaffold(
+    appBar: const MacTitleBar(title: 'AI Tools', isCatalog: false),
     body: SafeArea(
       child: Center(
         child: SingleChildScrollView(
@@ -719,6 +651,7 @@ class _WorkspaceState extends State<Workspace> {
       ('Texto', Icons.text_fields_rounded),
       ('Mídia', Icons.image_outlined),
       ('Áudio', Icons.graphic_eq_rounded),
+      ('Código', Icons.code_rounded),
       ('Chat', Icons.chat_bubble_outline_rounded),
     ];
 
@@ -730,7 +663,7 @@ class _WorkspaceState extends State<Workspace> {
             onTap: busy || loading ? null : () => navigate(index),
             borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
             child: Container(
-              height: vertical ? 46 : 50,
+              height: vertical ? 44 : 50,
               padding: EdgeInsets.symmetric(
                 horizontal: vertical ? 12 : 6,
                 vertical: 4,
@@ -744,7 +677,7 @@ class _WorkspaceState extends State<Workspace> {
               child: Flex(
                 direction: vertical ? Axis.horizontal : Axis.vertical,
                 mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
+                mainAxisSize: vertical ? MainAxisSize.max : MainAxisSize.min,
                 children: [
                   Icon(
                     icon,
@@ -753,7 +686,7 @@ class _WorkspaceState extends State<Workspace> {
                         ? AppTheme.onPrimary
                         : AppTheme.textSecondary,
                   ),
-                  SizedBox(width: vertical ? 10 : 0, height: vertical ? 0 : 3),
+                  SizedBox(width: vertical ? 12 : 0, height: vertical ? 0 : 3),
                   Text(
                     label,
                     style: TextStyle(
@@ -773,39 +706,206 @@ class _WorkspaceState extends State<Workspace> {
         ),
     ];
 
-    return Container(
-      width: vertical ? 160 : null,
-      padding: EdgeInsets.all(vertical ? 8 : 6),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceCard,
-        borderRadius: BorderRadius.circular(
-          vertical ? AppTheme.radiusMedium : AppTheme.radiusLarge,
+    if (vertical) {
+      return Container(
+        width: 220,
+        height: double.infinity,
+        decoration: const BoxDecoration(
+          color: AppTheme.surfaceCard,
+          border: Border(
+            right: BorderSide(color: AppTheme.border),
+          ),
         ),
-        border: Border.all(color: AppTheme.border),
-      ),
-      child: vertical
-          ? Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 10, 8, 8),
-                  child: Text(
-                    'NAVEGAÇÃO',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.2,
-                      color: AppTheme.textMuted,
+        padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+              child: Row(
+                children: [
+                  Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: AppTheme.border),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Image.asset(
+                        'assets/branding/app_icon.png',
+                        fit: BoxFit.cover,
+                      ),
                     ),
                   ),
-                ),
-                for (final btn in buttons) ...[btn, const SizedBox(height: 4)],
-              ],
-            )
-          : Row(
-              children: [for (final btn in buttons) Expanded(child: btn)],
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'AI Tools',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.3,
+                            color: AppTheme.textPrimary,
+                          ),
+                        ),
+                        Text(
+                          'Estúdio Local',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w500,
+                            color: AppTheme.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
+            const SizedBox(height: 14),
+            const Divider(height: 1),
+            const SizedBox(height: 14),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(8, 0, 8, 8),
+              child: Text(
+                'ESTÚDIOS',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.2,
+                  color: AppTheme.textMuted,
+                ),
+              ),
+            ),
+            for (final btn in buttons) ...[btn, const SizedBox(height: 4)],
+            const Spacer(),
+            const Divider(height: 1),
+            const SizedBox(height: 10),
+            _sidebarActionTile(
+              icon: Icons.history_rounded,
+              label: 'Histórico',
+              selected: page == 5,
+              onTap: busy || loading ? null : () => navigate(5),
+            ),
+            const SizedBox(height: 2),
+            _sidebarActionTile(
+              icon: Icons.settings_rounded,
+              label: 'Configurações',
+              selected: page == 6,
+              onTap: busy || loading ? null : () => navigate(6),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppTheme.surfaceElevated,
+                borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+                border: Border.all(color: AppTheme.border),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: ai.installed
+                          ? AppTheme.primary
+                          : Colors.orangeAccent,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          ai.installed ? 'Gemma pronto' : 'Offline',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: ai.installed
+                                ? AppTheme.primary
+                                : Colors.orangeAccent,
+                          ),
+                        ),
+                        Text(
+                          ai.models.isNotEmpty
+                              ? ai.models.first.name
+                              : 'Sem modelo',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 10,
+                            color: AppTheme.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(6),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceCard,
+        borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
+        border: Border.all(color: AppTheme.border),
+      ),
+      child: Row(
+        children: [for (final btn in buttons) Expanded(child: btn)],
+      ),
+    );
+  }
+
+  Widget _sidebarActionTile({
+    required IconData icon,
+    required String label,
+    required bool selected,
+    required VoidCallback? onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+      child: Container(
+        height: 38,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: selected
+              ? AppTheme.primary.withValues(alpha: 0.12)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              icon,
+              size: 18,
+              color: selected ? AppTheme.primary : AppTheme.textMuted,
+            ),
+            const SizedBox(width: 10),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected ? AppTheme.primary : AppTheme.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -890,7 +990,7 @@ class _WorkspaceState extends State<Workspace> {
       chatError = '';
     });
     try {
-      await ai.ensureModelForCategory(3);
+      await ai.ensureModelForCategory(4);
       await for (final chunk in ai.generate(
         qualityInstruction(
           'Você é o assistente local do AI Tools. Continue o diálogo em português quando apropriado. '
@@ -1096,7 +1196,7 @@ class _WorkspaceState extends State<Workspace> {
                 )
               else
                 OutlinedButton.icon(
-                  onPressed: () => navigate(5),
+                  onPressed: () => navigate(6),
                   icon: const Icon(Icons.memory_rounded, size: 18),
                   label: const Text('Configurar modelo local'),
                 ),
@@ -1192,9 +1292,14 @@ class _WorkspaceState extends State<Workspace> {
         'Roteiros, edição de áudio e narrações em MP3.',
         AppTheme.audioAccent,
       ),
+      3 => (
+        'Código & Dev',
+        'Criação de apps sob medida, componentes, refatoração e testes locais.',
+        AppTheme.codeAccent,
+      ),
       _ => (
         'Texto & Ideias',
-        'Geração, revisão, tradução e código com IA local.',
+        'Geração, revisão, tradução e ideias com IA local.',
         AppTheme.textAccent,
       ),
     };
@@ -1210,7 +1315,7 @@ class _WorkspaceState extends State<Workspace> {
       Card(
         child: ListTile(
           contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          onTap: busy ? null : () => navigate(5),
+          onTap: busy ? null : () => navigate(6),
           leading: Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
@@ -1304,12 +1409,15 @@ class _WorkspaceState extends State<Workspace> {
         ),
       LayoutBuilder(
         builder: (context, constraints) {
-          final columns = constraints.maxWidth >= 840
-              ? 3
-              : constraints.maxWidth >= 540
-                  ? 2
-                  : 1;
+          final columns = constraints.maxWidth >= 1150
+              ? 4
+              : constraints.maxWidth >= 800
+                  ? 3
+                  : constraints.maxWidth >= 520
+                      ? 2
+                      : 1;
           final width = (constraints.maxWidth - 12 * (columns - 1)) / columns;
+          const cardHeight = 88.0;
 
           return Wrap(
             spacing: 12,
@@ -1318,11 +1426,13 @@ class _WorkspaceState extends State<Workspace> {
               for (final item in items)
                 SizedBox(
                   width: width,
+                  height: cardHeight,
                   child: ToolCard(
                     tool: item,
                     accent: switch (item.category) {
                       1 => AppTheme.mediaAccent,
                       2 => AppTheme.audioAccent,
+                      3 => AppTheme.codeAccent,
                       _ => AppTheme.textAccent,
                     },
                     isFavorite: favorites.contains(item),
@@ -1516,7 +1626,13 @@ class _WorkspaceState extends State<Workspace> {
       ),
     ),
     const SizedBox(height: 16),
-    if (tool.attachmentKind == null && input.text.isEmpty)
+    if (tool == Tool.customApp) ...[
+      CustomAppConfigurator(
+        initialText: input.text,
+        onApply: (spec) => setState(() => input.text = spec),
+      ),
+    ],
+    if (tool.attachmentKind == null && input.text.isEmpty && tool != Tool.customApp)
       Align(
         alignment: Alignment.centerLeft,
         child: ActionChip(
@@ -1581,13 +1697,15 @@ class _WorkspaceState extends State<Workspace> {
         alignLabelWithHint: true,
         hintText: tool == Tool.translate
             ? 'Informe o idioma de destino e cole o texto…'
-            : 'Digite ou cole o texto aqui…',
+            : tool == Tool.customApp
+                ? 'Especificação do app customizado ou use o painel acima…'
+                : 'Digite ou cole o texto aqui…',
       ),
     ),
     const SizedBox(height: 14),
     if (!ai.supported || !ai.installed)
       OutlinedButton.icon(
-        onPressed: busy ? null : () => navigate(5),
+        onPressed: busy ? null : () => navigate(6),
         icon: const Icon(Icons.memory_rounded),
         label: const Text('Configurar modelo local Gemma'),
       )
@@ -1945,7 +2063,7 @@ class _WorkspaceState extends State<Workspace> {
         leading: const Icon(Icons.history_rounded),
         title: const Text('Abrir histórico'),
         trailing: const Icon(Icons.chevron_right_rounded),
-        onTap: busy ? null : () => navigate(4),
+        onTap: busy ? null : () => navigate(5),
       ),
     ]),
     settingsSection('Atribuição de Modelos por Categoria', [
@@ -1963,6 +2081,7 @@ class _WorkspaceState extends State<Workspace> {
             color: switch (cat.id) {
               1 => AppTheme.mediaAccent,
               2 => AppTheme.audioAccent,
+              3 => AppTheme.codeAccent,
               _ => AppTheme.primary,
             },
           ),

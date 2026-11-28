@@ -29,8 +29,9 @@ class ToolCard extends StatelessWidget {
         hoverColor: accent.withValues(alpha: 0.05),
         splashColor: accent.withValues(alpha: 0.1),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               // Ícone com fundo com gradiente e tonalidade da categoria
               Container(
@@ -51,6 +52,7 @@ class ToolCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
                       tool.cardTitle,
@@ -70,13 +72,14 @@ class ToolCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: AppTheme.textSecondary,
-                        fontSize: 12.5,
-                        height: 1.3,
+                        fontSize: 12.0,
+                        height: 1.25,
                       ),
                     ),
                   ],
                 ),
               ),
+              const SizedBox(width: 4),
               // Botão de Favorito
               IconButton(
                 tooltip: isFavorite ? 'Remover dos favoritos' : 'Favoritar',

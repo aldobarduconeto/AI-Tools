@@ -160,6 +160,19 @@ class _StudioPattern extends CustomPainter {
           }
         }
         canvas.drawPath(path, ink);
+      } else if (index == 3) {
+        // Padrão geométrico de código / brackets angulares
+        final path = Path();
+        final offset = ring * 18.0;
+        final w = 24.0 + ring * 12.0;
+        final h = 32.0 + ring * 14.0;
+        final cx = origin.dx - 70 - offset;
+        final cy = origin.dy;
+        // Desenha chevrons estilo < / >
+        path.moveTo(cx + w, cy - h);
+        path.lineTo(cx, cy);
+        path.lineTo(cx + w, cy + h);
+        canvas.drawPath(path, ink);
       } else {
         canvas.drawCircle(origin, radius, ink);
       }
