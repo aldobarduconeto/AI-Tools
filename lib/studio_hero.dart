@@ -1,5 +1,7 @@
 import 'dart:math' as math;
-import 'package:flutter/material.dart';
+
+import 'package:material_ui/material_ui.dart';
+
 import 'theme/app_theme.dart';
 
 /// Banner de destaque refinado e moderno para as seções de ferramentas.
@@ -21,6 +23,7 @@ class StudioHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final compact = MediaQuery.sizeOf(context).width < 520;
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
@@ -44,7 +47,12 @@ class StudioHero extends StatelessWidget {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 22, 24, 24),
+              padding: EdgeInsets.fromLTRB(
+                compact ? 18 : 24,
+                compact ? 18 : 22,
+                compact ? 18 : 24,
+                compact ? 20 : 24,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -52,9 +60,7 @@ class StudioHero extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: accent.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: accent.withValues(alpha: 0.25),
-                      ),
+                      border: Border.all(color: accent.withValues(alpha: 0.25)),
                     ),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
@@ -90,9 +96,9 @@ class StudioHero extends StatelessWidget {
                   const SizedBox(height: 14),
                   Text(
                     title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: AppTheme.textPrimary,
-                      fontSize: 30,
+                      fontSize: compact ? 25 : 30,
                       fontWeight: FontWeight.w800,
                       letterSpacing: -1.0,
                       height: 1.15,
@@ -101,9 +107,9 @@ class StudioHero extends StatelessWidget {
                   const SizedBox(height: 8),
                   Text(
                     description,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: AppTheme.textSecondary,
-                      fontSize: 14.5,
+                      fontSize: compact ? 13.5 : 14.5,
                       fontWeight: FontWeight.w400,
                       height: 1.4,
                     ),

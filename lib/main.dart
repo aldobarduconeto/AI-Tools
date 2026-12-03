@@ -1,21 +1,32 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tray_manager/tray_manager.dart' as tray;
 
 import 'attachment.dart';
+import 'agents_view.dart';
+import 'agents/agent_models.dart';
+import 'agents/agent_repository.dart';
+import 'agents/agent_scheduler.dart';
+import 'agents/mcp_client.dart';
 import 'local_ai.dart';
 import 'media_export.dart';
 import 'models/tool_definitions.dart';
+import 'services/agent_execution_service.dart';
+import 'services/app_settings_service.dart';
+import 'services/history_service.dart';
 import 'studio_hero.dart';
 import 'theme/app_theme.dart';
 import 'widgets/attachment_preview.dart';
 import 'widgets/chat_bubble.dart';
 import 'widgets/custom_app_configurator.dart';
-import 'widgets/mac_title_bar.dart';
+import 'widgets/app_title_bar.dart';
 import 'widgets/tool_card.dart';
+import 'widgets/window_controller.dart';
 
 void main() => runApp(const AiTools());
 
@@ -47,7 +58,16 @@ class Workspace extends StatefulWidget {
 
 class _WorkspaceState extends State<Workspace> {
   LocalAi get ai => widget.localAi;
-  final prefs = SharedPreferencesAsync();
+  final settingsService = AppSettingsService();
+  final historyService = HistoryService();
+  late final AgentExecutionService agentExecutionService;
+  late final AgentScheduler agentScheduler;
+  final McpClient mcpClient = McpClient();
+  tray.TrayIcon? trayIcon;
+  tray.Menu? trayMenu;
+  tray.MenuItem? trayOpenItem;
+  tray.MenuItem? trayQuitItem;
+  tray.Image? trayImage;
 
   // Preferências
   int mp3Bitrate = 128;
@@ -59,21 +79,17 @@ class _WorkspaceState extends State<Workspace> {
   int settingsTab = 0; // 0: Geral, 1: Aparência, 2: Modelos
   Color accentColor = AppTheme.defaultPrimary;
 
-  static const welcomeKey = 'ai_tools_welcome_seen';
-  static const settingsKey = 'ai_tools_settings';
-  static const favoritesKey = 'ai_tools_favorites';
-  static const historyKey = 'ai_tools_history';
   static const bitrates = [64, 96, 128, 160];
 
   // Estado das Ferramentas & Catálogo
   final input = TextEditingController();
   final search = TextEditingController();
-  final history = <Entry>[];
+  final history = <HistoryItem>[];
   final favorites = <Tool>{};
   bool onlyFavorites = false;
   bool updatingFavorites = false;
   Tool tool = Tool.chat;
-  int page = 0; // 0: Texto, 1: Mídia, 2: Áudio, 3: Código, 4: Chat, 5: Histórico, 6: Configurações
+  int page = 0; // 0: Texto, 1: Mídia, 2: Áudio, 3: Código, 4: Chat, 5: Histórico, 6: Configurações, 7: Agentes
   bool editor = false;
   Attachment? attachment;
   bool picking = false;
@@ -109,54 +125,111 @@ class _WorkspaceState extends State<Workspace> {
   @override
   void initState() {
     super.initState();
+    agentExecutionService = AgentExecutionService(
+      ai: ai,
+      mcpClient: mcpClient,
+      formatInstruction: qualityInstruction,
+    );
+    agentScheduler = AgentScheduler(
+      repository: AgentRepository(),
+      canRun: () => mounted && !loading && !busy && ai.installed,
+      runTask: runAgentTask,
+    );
+    unawaited(mcpClient.load().then((_) => agentScheduler.initialize()));
+    if (WindowController.isDesktop) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        final ready = await setupTray();
+        if (ready && Platform.executableArguments.contains('--background')) {
+          await WindowController.hide();
+        }
+      });
+    }
     restore();
+  }
+
+  Future<bool> setupTray() async {
+    try {
+      final windows = Platform.isWindows;
+      final icon = await rootBundle.load(
+        windows
+            ? 'assets/branding/tray_icon.ico'
+            : 'assets/branding/app_icon.png',
+      );
+      final extension = windows ? 'ico' : 'png';
+      final iconFile = File(
+        '${Directory.systemTemp.path}${Platform.pathSeparator}ai_tools_tray.$extension',
+      );
+      await iconFile.writeAsBytes(icon.buffer.asUint8List());
+      trayIcon = tray.TrayIcon.create();
+      trayImage = tray.Image.fromFile(iconFile.path);
+      trayMenu = tray.Menu.create();
+      trayOpenItem = tray.MenuItem.createWithLabelAndType(
+        'Abrir AI Tools',
+        tray.MenuItemType.normal,
+      );
+      trayQuitItem = tray.MenuItem.createWithLabelAndType(
+        'Sair do AI Tools',
+        tray.MenuItemType.normal,
+      );
+      if (trayIcon == null ||
+          trayImage == null ||
+          trayMenu == null ||
+          trayOpenItem == null ||
+          trayQuitItem == null) {
+        throw StateError('Não foi possível inicializar a bandeja do sistema.');
+      }
+      trayOpenItem!.addListener((event) async {
+        if (event is tray.MenuItemClickedEvent) await WindowController.show();
+      });
+      trayQuitItem!.addListener((event) async {
+        if (event is tray.MenuItemClickedEvent) await WindowController.quit();
+      });
+      trayIcon!.addListener((event) async {
+        if (event is tray.TrayIconClickedEvent) await WindowController.show();
+      });
+      trayMenu!
+        ..addItem(trayOpenItem)
+        ..addSeparator()
+        ..addItem(trayQuitItem);
+      trayIcon!
+        ..icon = trayImage
+        ..setTooltip('AI Tools')
+        ..setContextMenu(trayMenu)
+        ..setContextMenuTrigger(tray.ContextMenuTrigger.rightClicked)
+        ..setVisible(true);
+      return true;
+    } catch (_) {
+      notice('Não foi possível criar o ícone da bandeja do sistema.');
+      return false;
+    }
   }
 
   Future<void> restore() async {
     try {
-      welcomeSeen = await prefs.getBool(welcomeKey) ?? false;
+      welcomeSeen = await settingsService.loadWelcomeSeen();
     } catch (_) {
       notice('Não foi possível carregar o estado das boas-vindas.');
     }
     try {
-      final names = await prefs.getStringList(favoritesKey) ?? [];
-      favorites.addAll(Tool.values.where((item) => names.contains(item.name)));
+      favorites.addAll(await settingsService.loadFavorites());
     } catch (_) {
       notice('Não foi possível carregar os favoritos.');
     }
     try {
-      final stored = await prefs.getString(settingsKey);
-      if (stored != null) {
-        final settings = jsonDecode(stored) as Map<String, dynamic>;
-        final bitrate = settings['mp3Bitrate'];
-        final context = settings['chatContext'];
-        final historyEnabled = settings['saveHistory'];
-        if (bitrate is int && bitrates.contains(bitrate)) mp3Bitrate = bitrate;
-        if (context is int && context >= 0 && context <= 5) {
-          chatContext = context;
-        }
-        if (historyEnabled is bool) saveHistory = historyEnabled;
-        studioMode = settings['studioMode'] == true;
-        final savedAccent = settings['accentColor'];
-        if (savedAccent is int) {
-          final color = Color(savedAccent);
-          accentColor = color;
-          AppTheme.setAccentColor(color);
-        }
-      }
+      final stored = await settingsService.load(
+        defaultAccentColorArgb: AppTheme.defaultPrimary.toARGB32(),
+      );
+      mp3Bitrate = stored.mp3Bitrate;
+      chatContext = stored.chatContext;
+      saveHistory = stored.saveHistory;
+      studioMode = stored.studioMode;
+      accentColor = Color(stored.accentColorArgb);
+      AppTheme.setAccentColor(accentColor);
     } catch (_) {
       notice('Não foi possível carregar as preferências.');
     }
     try {
-      final stored = await prefs.getStringList(historyKey) ?? [];
-      for (final item in stored) {
-        final data = jsonDecode(item) as Map<String, dynamic>;
-        history.add((
-          tool: Tool.values.byName(data['tool'] as String),
-          input: data['input'] as String,
-          output: data['output'] as String,
-        ));
-      }
+      history.addAll(await historyService.load());
     } catch (_) {
       notice('Não foi possível ler o histórico.');
     }
@@ -166,8 +239,7 @@ class _WorkspaceState extends State<Workspace> {
         scanForModels(silent: true);
       }
     } catch (_) {
-      modelFailure =
-          'Não foi possível iniciar o motor local. Verifique a instalação do Gemma.';
+      modelFailure = 'Não foi possível iniciar o motor local. Verifique a instalação do Gemma.';
     }
     if (mounted) setState(() => loading = false);
   }
@@ -175,7 +247,7 @@ class _WorkspaceState extends State<Workspace> {
   Future<void> finishWelcome() async {
     setState(() => welcomeSeen = true);
     try {
-      await prefs.setBool(welcomeKey, true);
+      await settingsService.saveWelcomeSeen(true);
     } catch (_) {
       notice('Não foi possível salvar as boas-vindas.');
     }
@@ -189,18 +261,7 @@ class _WorkspaceState extends State<Workspace> {
 
   Future<void> persist() async {
     try {
-      await prefs.setStringList(
-        historyKey,
-        history
-            .map(
-              (entry) => jsonEncode({
-                'tool': entry.tool.name,
-                'input': entry.input,
-                'output': entry.output,
-              }),
-            )
-            .toList(),
-      );
+      await historyService.save(history);
     } catch (_) {
       notice('Não foi possível gravar o histórico no dispositivo.');
     }
@@ -212,7 +273,7 @@ class _WorkspaceState extends State<Workspace> {
     }
   }
 
-  void openTool(Tool selected, [Entry? entry]) {
+  void openTool(Tool selected, [HistoryItem? entry]) {
     setState(() {
       tool = selected;
       input.text = entry?.input ?? '';
@@ -248,6 +309,8 @@ class _WorkspaceState extends State<Workspace> {
     });
     try {
       await ai.ensureModelForCategory(tool.category);
+      final response = StringBuffer();
+      DateTime? lastUiUpdate;
       await for (final chunk in ai.generate(
         qualityInstruction(tool.instruction),
         file?.withDocument(request) ?? request,
@@ -255,14 +318,26 @@ class _WorkspaceState extends State<Workspace> {
         audio: file?.audio,
       )) {
         if (!mounted) break;
-        setState(() => output += chunk);
+        response.write(chunk);
+        final now = DateTime.now();
+        if (lastUiUpdate == null ||
+            now.difference(lastUiUpdate) >= const Duration(milliseconds: 48)) {
+          final snapshot = response.toString();
+          setState(() => output = snapshot);
+          lastUiUpdate = now;
+        }
       }
       if (!mounted) return;
-      if (output.trim().isEmpty) {
+      final finalOutput = response.toString();
+      setState(() => output = finalOutput);
+      if (finalOutput.trim().isEmpty) {
         setState(() => failure = 'O modelo retornou uma resposta vazia.');
       } else if (saveHistory) {
-        history.insert(0, (tool: tool, input: request, output: output));
-        if (history.length > 50) history.removeLast();
+        history.insert(
+          0,
+          HistoryItem(tool: tool, input: request, output: finalOutput),
+        );
+        if (history.length > HistoryService.maxEntries) history.removeLast();
         await persist();
       }
     } catch (error) {
@@ -281,7 +356,9 @@ class _WorkspaceState extends State<Workspace> {
         setState(() => detectedModels = found);
         if (!silent) {
           if (found.isEmpty) {
-            notice('Nenhum modelo encontrado nas pastas comuns (Downloads, Documents, etc.).');
+            notice(
+              'Nenhum modelo encontrado nas pastas comuns (Downloads, Documents, etc.).',
+            );
           } else {
             notice('${found.length} modelo(s) localizado(s) no computador.');
           }
@@ -308,7 +385,9 @@ class _WorkspaceState extends State<Workspace> {
       notice('Modelo "$fileName" vinculado e cadastrado com sucesso!');
     } catch (e) {
       if (mounted) {
-        setState(() => modelFailure = 'Não foi possível vincular o modelo:\n$e');
+        setState(
+          () => modelFailure = 'Não foi possível vincular o modelo:\n$e',
+        );
       }
     } finally {
       if (mounted) setState(() => changingModel = false);
@@ -322,10 +401,7 @@ class _WorkspaceState extends State<Workspace> {
           label: 'Modelos LiteRT-LM',
           extensions: ['litertlm', 'bin', 'task'],
         ),
-        XTypeGroup(
-          label: 'Todos os arquivos',
-          extensions: ['*'],
-        ),
+        XTypeGroup(label: 'Todos os arquivos', extensions: ['*']),
       ],
     );
     if (model == null || !mounted) return;
@@ -378,7 +454,11 @@ class _WorkspaceState extends State<Workspace> {
       final finalName = chosenName.isNotEmpty ? chosenName : defaultName;
       setState(() => changingModel = true);
       try {
-        await ai.registerModel(name: finalName, path: model.path, setAsActive: true);
+        await ai.registerModel(
+          name: finalName,
+          path: model.path,
+          setAsActive: true,
+        );
         notice('Modelo "$finalName" cadastrado e ativado!');
       } catch (e) {
         notice('Falha ao cadastrar modelo: $e');
@@ -414,10 +494,7 @@ class _WorkspaceState extends State<Workspace> {
                 label: 'Modelos LiteRT-LM',
                 extensions: ['litertlm', 'bin', 'task'],
               ),
-              XTypeGroup(
-                label: 'Todos os arquivos',
-                extensions: ['*'],
-              ),
+              XTypeGroup(label: 'Todos os arquivos', extensions: ['*']),
             ],
           );
           if (model == null || !mounted) return;
@@ -459,6 +536,12 @@ class _WorkspaceState extends State<Workspace> {
 
   @override
   void dispose() {
+    agentScheduler.dispose();
+    trayIcon?.dispose();
+    trayMenu?.dispose();
+    trayOpenItem?.dispose();
+    trayQuitItem?.dispose();
+    trayImage?.dispose();
     input.dispose();
     search.dispose();
     chatInput.dispose();
@@ -485,15 +568,7 @@ class _WorkspaceState extends State<Workspace> {
         }
       },
       child: Scaffold(
-        appBar: MacTitleBar(
-          title: editor
-              ? tool.title
-              : switch (page) {
-                  4 => 'Chat com Gemma',
-                  5 => 'Histórico',
-                  6 => 'Configurações',
-                  _ => 'AI Tools',
-                },
+        appBar: AppTitleBar(
           showBackButton: editor || page >= 5,
           onBack: busy
               ? null
@@ -501,27 +576,28 @@ class _WorkspaceState extends State<Workspace> {
                   if (page >= 5) page = 0;
                   editor = false;
                 }),
-          isGemmaInstalled: ai.installed,
-          isCatalog: !editor && page < 4,
           actions: [
-            if (studioMode)
-              IconButton(
-                tooltip: 'Modo Estúdio ativado',
-                onPressed: busy || loading ? null : () => navigate(6),
-                icon: const Icon(
-                  Icons.auto_awesome,
-                  color: AppTheme.studioAccent,
-                  size: 19,
-                ),
+            IconButton(
+              tooltip: 'Agentes',
+              onPressed: busy || loading ? null : () => navigate(7),
+              icon: Icon(
+                page == 7 ? Icons.smart_toy_rounded : Icons.smart_toy_outlined,
+                color: page == 7 ? AppTheme.primary : AppTheme.textSecondary,
+                size: 20,
               ),
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+            ),
             IconButton(
               tooltip: 'Histórico',
               onPressed: busy || loading ? null : () => navigate(5),
               icon: Icon(
                 page == 5 ? Icons.history_rounded : Icons.history_outlined,
                 color: page == 5 ? AppTheme.primary : null,
-                size: 19,
+                size: 20,
               ),
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 44, height: 44),
             ),
             IconButton(
               tooltip: 'Configurações',
@@ -529,10 +605,12 @@ class _WorkspaceState extends State<Workspace> {
               icon: Icon(
                 page == 6 ? Icons.settings_rounded : Icons.settings_outlined,
                 color: page == 6 ? AppTheme.primary : null,
-                size: 19,
+                size: 20,
               ),
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 44, height: 44),
             ),
-            const SizedBox(width: 4),
+            const SizedBox(width: 2),
           ],
         ),
         body: SafeArea(
@@ -540,8 +618,7 @@ class _WorkspaceState extends State<Workspace> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (wide)
-                _buildNavigation(vertical: true),
+              if (wide) _buildNavigation(vertical: true),
               Expanded(
                 child: loading
                     ? const Center(
@@ -552,19 +629,32 @@ class _WorkspaceState extends State<Workspace> {
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 1440),
                           child: ListView(
-                            key: ValueKey((page, editor, tool)),
+                            key: const ValueKey('workspace-scroll'),
                             padding: EdgeInsets.fromLTRB(
                               wide ? 32 : 16,
                               14,
                               wide ? 32 : 16,
                               32,
                             ),
-                            children: switch (page) {
-                              4 => chatView(),
-                              5 => historyView(),
-                              6 => settingsView(),
-                              _ => editor ? toolView() : catalog(),
-                            },
+                            children: [
+                              Offstage(
+                                offstage: page != 7,
+                                child: AgentsView(
+                                  key: const ValueKey('background-agents'),
+                                  scheduler: agentScheduler,
+                                  busy: busy,
+                                  mcpClient: mcpClient,
+                                  desktopLayout: WindowController.isDesktop,
+                                ),
+                              ),
+                              ...switch (page) {
+                                4 => chatView(),
+                                5 => historyView(),
+                                6 => settingsView(),
+                                7 => const <Widget>[],
+                                _ => editor ? toolView() : catalog(),
+                              },
+                            ],
                           ),
                         ),
                       ),
@@ -572,10 +662,9 @@ class _WorkspaceState extends State<Workspace> {
             ],
           ),
         ),
-        bottomNavigationBar: wide
+        bottomNavigationBar: wide || page == 5 || page == 6 || page == 7
             ? null
             : SafeArea(
-                minimum: const EdgeInsets.fromLTRB(14, 4, 14, 10),
                 child: _buildNavigation(vertical: false),
               ),
       ),
@@ -583,7 +672,7 @@ class _WorkspaceState extends State<Workspace> {
   }
 
   Widget _buildWelcomeView() => Scaffold(
-    appBar: const MacTitleBar(title: 'AI Tools', isCatalog: false),
+    appBar: const AppTitleBar(),
     body: SafeArea(
       child: Center(
         child: SingleChildScrollView(
@@ -595,8 +684,7 @@ class _WorkspaceState extends State<Workspace> {
               children: [
                 StudioHero(
                   title: 'Bem-vindo ao AI Tools',
-                  description:
-                      'Crie, resuma, edite e explore mídias com o Gemma no dispositivo.',
+                  description: 'Crie, resuma, edite e explore mídias com o Gemma no dispositivo.',
                   index: 0,
                   accent: AppTheme.primary,
                   label: 'INTELIGÊNCIA LOCAL',
@@ -659,19 +747,20 @@ class _WorkspaceState extends State<Workspace> {
 
   Widget _buildNavigation({required bool vertical}) {
     const tabs = [
-      ('Texto', Icons.text_fields_rounded),
-      ('Mídia', Icons.image_outlined),
-      ('Áudio', Icons.graphic_eq_rounded),
-      ('Código', Icons.code_rounded),
-      ('Chat', Icons.chat_bubble_outline_rounded),
+      ('Texto', Icons.text_fields_rounded, 0),
+      ('Mídia', Icons.image_outlined, 1),
+      ('Áudio', Icons.graphic_eq_rounded, 2),
+      ('Código', Icons.code_rounded, 3),
+      ('Chat', Icons.chat_bubble_outline_rounded, 4),
+      ('Agentes', Icons.smart_toy_outlined, 7),
     ];
 
     final buttons = [
-      for (final (index, (label, icon)) in tabs.indexed)
+      for (final (label, icon, destination) in tabs)
         Semantics(
-          selected: index == page && !editor,
+          selected: destination == page && !editor,
           child: InkWell(
-            onTap: busy || loading ? null : () => navigate(index),
+            onTap: busy || loading ? null : () => navigate(destination),
             borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
             child: Container(
               height: vertical ? 44 : 50,
@@ -680,8 +769,8 @@ class _WorkspaceState extends State<Workspace> {
                 vertical: 4,
               ),
               decoration: BoxDecoration(
-                color: index == page && !editor
-                    ? AppTheme.primary
+                color: destination == page && !editor
+                    ? AppTheme.primaryContainer
                     : Colors.transparent,
                 borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
               ),
@@ -693,8 +782,8 @@ class _WorkspaceState extends State<Workspace> {
                   Icon(
                     icon,
                     size: 19,
-                    color: index == page && !editor
-                        ? AppTheme.onPrimary
+                    color: destination == page && !editor
+                        ? AppTheme.primary
                         : AppTheme.textSecondary,
                   ),
                   SizedBox(width: vertical ? 12 : 0, height: vertical ? 0 : 3),
@@ -702,11 +791,11 @@ class _WorkspaceState extends State<Workspace> {
                     label,
                     style: TextStyle(
                       fontSize: vertical ? 13.5 : 11,
-                      fontWeight: index == page && !editor
+                      fontWeight: destination == page && !editor
                           ? FontWeight.w700
                           : FontWeight.w500,
-                      color: index == page && !editor
-                          ? AppTheme.onPrimary
+                      color: destination == page && !editor
+                          ? AppTheme.primary
                           : AppTheme.textSecondary,
                     ),
                   ),
@@ -723,9 +812,7 @@ class _WorkspaceState extends State<Workspace> {
         height: double.infinity,
         decoration: const BoxDecoration(
           color: AppTheme.surfaceCard,
-          border: Border(
-            right: BorderSide(color: AppTheme.border),
-          ),
+          border: Border(right: BorderSide(color: AppTheme.border)),
         ),
         padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
         child: Column(
@@ -867,16 +954,25 @@ class _WorkspaceState extends State<Workspace> {
       );
     }
 
-    return Container(
-      padding: const EdgeInsets.all(6),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceCard,
-        borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
-        border: Border.all(color: AppTheme.border),
-      ),
-      child: Row(
-        children: [for (final btn in buttons) Expanded(child: btn)],
-      ),
+    final mobileTabs = tabs.take(5).toList();
+    final destinations = [
+      for (final (label, icon, _) in mobileTabs)
+        NavigationDestination(icon: Icon(icon), label: label),
+    ];
+    final selectedIndex = page >= 0 && page <= 4
+        ? page
+        : 0;
+    return NavigationBar(
+      selectedIndex: selectedIndex,
+      onDestinationSelected: (index) {
+        if (!busy && !loading) navigate(mobileTabs[index].$3);
+      },
+      destinations: destinations,
+      height: 76,
+      labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+      backgroundColor: AppTheme.surface,
+      indicatorColor: AppTheme.primaryContainer,
+      elevation: 0,
     );
   }
 
@@ -928,6 +1024,16 @@ class _WorkspaceState extends State<Workspace> {
     editor = false;
     attachment = null;
   });
+
+  Future<String> runAgentTask(AgentProfile agent, AgentTask task) async {
+    if (!ai.installed) throw StateError('Modelo local indisponível');
+    setState(() => generating = true);
+    try {
+      return await agentExecutionService.run(agent, task);
+    } finally {
+      if (mounted) setState(() => generating = false);
+    }
+  }
 
   Future<void> pick(AttachmentKind kind, {bool forChat = false}) async {
     setState(() => picking = true);
@@ -1004,7 +1110,10 @@ class _WorkspaceState extends State<Workspace> {
       chatError = '';
     });
     try {
-      await ai.ensureModelForCategory(4);
+      // O chat usa a mesma atribuição configurável de modelo da categoria Texto.
+      await ai.ensureModelForCategory(0);
+      final response = StringBuffer();
+      DateTime? lastUiUpdate;
       await for (final chunk in ai.generate(
         qualityInstruction(
           'Você é o assistente local do AI Tools. Continue o diálogo em português quando apropriado. '
@@ -1015,14 +1124,23 @@ class _WorkspaceState extends State<Workspace> {
         audio: file?.audio,
       )) {
         if (!mounted) break;
-        setState(() => chatAnswer += chunk);
+        response.write(chunk);
+        final now = DateTime.now();
+        if (lastUiUpdate == null ||
+            now.difference(lastUiUpdate) >= const Duration(milliseconds: 48)) {
+          final snapshot = response.toString();
+          setState(() => chatAnswer = snapshot);
+          lastUiUpdate = now;
+        }
       }
       if (!mounted) return;
-      if (chatAnswer.trim().isEmpty) {
+      final finalAnswer = response.toString();
+      setState(() => chatAnswer = finalAnswer);
+      if (finalAnswer.trim().isEmpty) {
         setState(() => chatError = 'O modelo retornou uma resposta vazia.');
       } else {
         setState(() {
-          turns.add((question: question, answer: chatAnswer));
+          turns.add((question: question, answer: finalAnswer));
           chatInput.clear();
           chatAttachment = null;
           pendingQuestion = '';
@@ -1049,7 +1167,10 @@ class _WorkspaceState extends State<Workspace> {
             children: [
               Row(
                 children: [
-                  Icon(Icons.lightbulb_outline_rounded, color: AppTheme.primary),
+                  Icon(
+                    Icons.lightbulb_outline_rounded,
+                    color: AppTheme.primary,
+                  ),
                   const SizedBox(width: 10),
                   const Text(
                     'Comece uma conversa ou envie um anexo',
@@ -1072,7 +1193,9 @@ class _WorkspaceState extends State<Workspace> {
                 runSpacing: 8,
                 children: [
                   _suggestionChip('Como o Gemma 4 E2B funciona offline?'),
-                  _suggestionChip('Dê 3 dicas para melhorar foco e produtividade.'),
+                  _suggestionChip(
+                    'Dê 3 dicas para melhorar foco e produtividade.',
+                  ),
                   _suggestionChip('Explique o que é inferência local de IA.'),
                 ],
               ),
@@ -1180,16 +1303,13 @@ class _WorkspaceState extends State<Workspace> {
                       value: kind,
                       child: Row(
                         children: [
-                          Icon(
-                            switch (kind) {
-                              AttachmentKind.image => Icons.image_outlined,
-                              AttachmentKind.video => Icons.videocam_outlined,
-                              AttachmentKind.audio => Icons.graphic_eq_rounded,
-                              AttachmentKind.document =>
-                                Icons.description_outlined,
-                            },
-                            size: 18,
-                          ),
+                          Icon(switch (kind) {
+                            AttachmentKind.image => Icons.image_outlined,
+                            AttachmentKind.video => Icons.videocam_outlined,
+                            AttachmentKind.audio => Icons.graphic_eq_rounded,
+                            AttachmentKind.document =>
+                              Icons.description_outlined,
+                          }, size: 18),
                           const SizedBox(width: 8),
                           Text(kind.type.label ?? kind.name),
                         ],
@@ -1201,10 +1321,10 @@ class _WorkspaceState extends State<Workspace> {
                 FilledButton.icon(
                   onPressed:
                       busy ||
-                              (chatInput.text.trim().isEmpty &&
-                                  chatAttachment == null)
-                          ? null
-                          : sendChat,
+                          (chatInput.text.trim().isEmpty &&
+                              chatAttachment == null)
+                      ? null
+                      : sendChat,
                   icon: const Icon(Icons.arrow_upward_rounded, size: 18),
                   label: const Text('Enviar'),
                 )
@@ -1260,10 +1380,7 @@ class _WorkspaceState extends State<Workspace> {
       }
     });
     try {
-      await prefs.setStringList(
-        favoritesKey,
-        favorites.map((tool) => tool.name).toList(),
-      );
+      await settingsService.saveFavorites(favorites);
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -1328,7 +1445,10 @@ class _WorkspaceState extends State<Workspace> {
       const SizedBox(height: 16),
       Card(
         child: ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 4,
+          ),
           onTap: busy ? null : () => navigate(6),
           leading: Container(
             padding: const EdgeInsets.all(8),
@@ -1345,8 +1465,8 @@ class _WorkspaceState extends State<Workspace> {
           subtitle: Text(
             ai.installed
                 ? (ai.categoryAssignments.containsKey(page)
-                    ? 'Modelo específico atribuído a esta categoria'
-                    : 'Pronto para uso local no dispositivo')
+                      ? 'Modelo específico atribuído a esta categoria'
+                      : 'Pronto para uso local no dispositivo')
                 : 'Modelo não configurado. Clique para baixar ou vincular.',
           ),
           trailing: const Icon(Icons.chevron_right_rounded),
@@ -1407,10 +1527,7 @@ class _WorkspaceState extends State<Workspace> {
                 SizedBox(height: 12),
                 Text(
                   'Nenhuma ferramenta encontrada',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 16,
-                  ),
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
                 ),
                 SizedBox(height: 4),
                 Text(
@@ -1426,12 +1543,12 @@ class _WorkspaceState extends State<Workspace> {
           final columns = constraints.maxWidth >= 1150
               ? 4
               : constraints.maxWidth >= 800
-                  ? 3
-                  : constraints.maxWidth >= 520
-                      ? 2
-                      : 1;
+              ? 3
+              : constraints.maxWidth >= 520
+              ? 2
+              : 1;
           final width = (constraints.maxWidth - 12 * (columns - 1)) / columns;
-          const cardHeight = 88.0;
+          const cardHeight = 96.0;
 
           return Wrap(
             spacing: 12,
@@ -1646,7 +1763,9 @@ class _WorkspaceState extends State<Workspace> {
         onApply: (spec) => setState(() => input.text = spec),
       ),
     ],
-    if (tool.attachmentKind == null && input.text.isEmpty && tool != Tool.customApp)
+    if (tool.attachmentKind == null &&
+        input.text.isEmpty &&
+        tool != Tool.customApp)
       Align(
         alignment: Alignment.centerLeft,
         child: ActionChip(
@@ -1712,8 +1831,8 @@ class _WorkspaceState extends State<Workspace> {
         hintText: tool == Tool.translate
             ? 'Informe o idioma de destino e cole o texto…'
             : tool == Tool.customApp
-                ? 'Especificação do app customizado ou use o painel acima…'
-                : 'Digite ou cole o texto aqui…',
+            ? 'Especificação do app customizado ou use o painel acima…'
+            : 'Digite ou cole o texto aqui…',
       ),
     ),
     const SizedBox(height: 14),
@@ -1727,11 +1846,11 @@ class _WorkspaceState extends State<Workspace> {
       FilledButton.icon(
         onPressed:
             busy ||
-                    (tool.attachmentKind != null
-                        ? attachment == null
-                        : input.text.trim().isEmpty && attachment == null)
-                ? null
-                : generate,
+                (tool.attachmentKind != null
+                    ? attachment == null
+                    : input.text.trim().isEmpty && attachment == null)
+            ? null
+            : generate,
         icon: const Icon(Icons.auto_awesome_rounded),
         label: Text(generating ? 'Gerando resposta local…' : 'Gerar resposta'),
       ),
@@ -1795,7 +1914,11 @@ class _WorkspaceState extends State<Workspace> {
                 children: [
                   Row(
                     children: [
-                      Icon(Icons.check_circle_outline, color: AppTheme.primary, size: 18),
+                      Icon(
+                        Icons.check_circle_outline,
+                        color: AppTheme.primary,
+                        size: 18,
+                      ),
                       const SizedBox(width: 8),
                       const Text(
                         'Resposta',
@@ -1920,7 +2043,11 @@ class _WorkspaceState extends State<Workspace> {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Icon(Icons.error_outline_rounded, color: Colors.redAccent, size: 18),
+        const Icon(
+          Icons.error_outline_rounded,
+          color: Colors.redAccent,
+          size: 18,
+        ),
         const SizedBox(width: 8),
         Expanded(
           child: SelectableText(
@@ -1940,15 +2067,14 @@ class _WorkspaceState extends State<Workspace> {
       update();
     });
     try {
-      await prefs.setString(
-        settingsKey,
-        jsonEncode({
-          'mp3Bitrate': mp3Bitrate,
-          'chatContext': chatContext,
-          'saveHistory': saveHistory,
-          'studioMode': studioMode,
-          'accentColor': accentColor.toARGB32(),
-        }),
+      await settingsService.save(
+        AppSettings(
+          mp3Bitrate: mp3Bitrate,
+          chatContext: chatContext,
+          saveHistory: saveHistory,
+          studioMode: studioMode,
+          accentColorArgb: accentColor.toARGB32(),
+        ),
       );
     } catch (_) {
       if (mounted) {
@@ -2028,7 +2154,9 @@ class _WorkspaceState extends State<Workspace> {
               child: Semantics(
                 selected: settingsTab == index,
                 child: InkWell(
-                  onTap: busy ? null : () => setState(() => settingsTab = index),
+                  onTap: busy
+                      ? null
+                      : () => setState(() => settingsTab = index),
                   borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
                   child: Container(
                     padding: const EdgeInsets.symmetric(vertical: 10),
@@ -2127,7 +2255,9 @@ class _WorkspaceState extends State<Workspace> {
     settingsSection('Chat e Privacidade', [
       ListTile(
         title: const Text('Contexto do chat'),
-        subtitle: const Text('Quantidade de turnos anteriores enviados ao modelo.'),
+        subtitle: const Text(
+          'Quantidade de turnos anteriores enviados ao modelo.',
+        ),
         trailing: DropdownButton<int>(
           value: chatContext,
           underline: const SizedBox(),
@@ -2144,7 +2274,9 @@ class _WorkspaceState extends State<Workspace> {
       ),
       SwitchListTile(
         title: const Text('Salvar histórico das ferramentas'),
-        subtitle: const Text('Guarda as próximas respostas geradas no dispositivo.'),
+        subtitle: const Text(
+          'Guarda as próximas respostas geradas no dispositivo.',
+        ),
         value: saveHistory,
         activeThumbColor: AppTheme.primary,
         onChanged: busy
@@ -2215,7 +2347,8 @@ class _WorkspaceState extends State<Workspace> {
                   label: const Text('Cor personalizada (Hex)'),
                 ),
                 TextButton.icon(
-                  onPressed: busy ||
+                  onPressed:
+                      busy ||
                           accentColor.toARGB32() ==
                               AppTheme.defaultPrimary.toARGB32()
                       ? null
@@ -2268,8 +2401,10 @@ class _WorkspaceState extends State<Workspace> {
                   onSelected: (_) {},
                 ),
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
                   decoration: BoxDecoration(
                     color: AppTheme.primary.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(6),
@@ -2375,8 +2510,9 @@ class _WorkspaceState extends State<Workspace> {
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                color:
-                    isSelected ? AppTheme.textPrimary : AppTheme.textSecondary,
+                color: isSelected
+                    ? AppTheme.textPrimary
+                    : AppTheme.textSecondary,
               ),
             ),
           ],
@@ -2414,8 +2550,7 @@ class _WorkspaceState extends State<Workspace> {
               }
             }
             setDialogState(() {
-              errorMsg =
-                  'Formato inválido. Use 6 caracteres hexadecimais (ex: 2EE59D).';
+              errorMsg = 'Formato inválido. Use 6 caracteres hexadecimais (ex: 2EE59D).';
             });
           }
 
@@ -2429,8 +2564,10 @@ class _WorkspaceState extends State<Workspace> {
                 children: [
                   const Text(
                     'Digite o código hexadecimal da cor desejada para o aplicativo:',
-                    style:
-                        TextStyle(fontSize: 13.5, color: AppTheme.textSecondary),
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      color: AppTheme.textSecondary,
+                    ),
                   ),
                   const SizedBox(height: 16),
                   Row(
@@ -2440,8 +2577,9 @@ class _WorkspaceState extends State<Workspace> {
                         height: 44,
                         decoration: BoxDecoration(
                           color: previewColor,
-                          borderRadius:
-                              BorderRadius.circular(AppTheme.radiusSmall),
+                          borderRadius: BorderRadius.circular(
+                            AppTheme.radiusSmall,
+                          ),
                           border: Border.all(color: AppTheme.border),
                         ),
                       ),
@@ -2472,8 +2610,9 @@ class _WorkspaceState extends State<Workspace> {
                 onPressed: errorMsg != null
                     ? null
                     : () {
-                        final clean =
-                            hexController.text.replaceAll('#', '').trim();
+                        final clean = hexController.text
+                            .replaceAll('#', '')
+                            .trim();
                         final parsed = int.tryParse('FF$clean', radix: 16);
                         if (parsed != null) {
                           final newColor = Color(parsed);
@@ -2535,10 +2674,7 @@ class _WorkspaceState extends State<Workspace> {
                 child: Text('Padrão (Geral)'),
               ),
               for (final m in ai.models)
-                DropdownMenuItem<String?>(
-                  value: m.id,
-                  child: Text(m.name),
-                ),
+                DropdownMenuItem<String?>(value: m.id, child: Text(m.name)),
             ],
           ),
         ),
@@ -2579,8 +2715,10 @@ class _WorkspaceState extends State<Workspace> {
               if (m.id == ai.activeModelId) ...[
                 const SizedBox(width: 8),
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 1.5,
+                  ),
                   decoration: BoxDecoration(
                     color: AppTheme.primary.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(4),
@@ -2682,7 +2820,11 @@ class _WorkspaceState extends State<Workspace> {
                     color: AppTheme.primary.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: Icon(Icons.memory_rounded, color: AppTheme.primary, size: 28),
+                  child: Icon(
+                    Icons.memory_rounded,
+                    color: AppTheme.primary,
+                    size: 28,
+                  ),
                 ),
                 const SizedBox(width: 14),
                 Column(
@@ -2712,7 +2854,10 @@ class _WorkspaceState extends State<Workspace> {
               ai.supported
                   ? 'O download inicial exige conexão com a internet e cerca de 2,6 GB de armazenamento. Após instalado, funciona totalmente offline.'
                   : 'Inferência local suportada nas plataformas nativas do sistema.',
-              style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13.5),
+              style: const TextStyle(
+                color: AppTheme.textSecondary,
+                fontSize: 13.5,
+              ),
             ),
             if (modelFailure case final message?) errorText(message),
             const SizedBox(height: 16),
@@ -2726,13 +2871,19 @@ class _WorkspaceState extends State<Workspace> {
                 ai.installed
                     ? 'Removendo modelo…'
                     : 'Instalando modelo… ${(progress * 100).round()}%',
-                style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13),
+                style: const TextStyle(
+                  color: AppTheme.textSecondary,
+                  fontSize: 13,
+                ),
               ),
             ] else if (ai.supported && ai.installed) ...[
               Row(
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: AppTheme.primary.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(8),
@@ -2762,7 +2913,9 @@ class _WorkspaceState extends State<Workspace> {
                   ),
                   const Spacer(),
                   OutlinedButton.icon(
-                    onPressed: busy ? null : () => changeModel(ModelAction.remove),
+                    onPressed: busy
+                        ? null
+                        : () => changeModel(ModelAction.remove),
                     icon: const Icon(Icons.delete_outline_rounded, size: 18),
                     label: const Text('Desvincular / Remover'),
                   ),
@@ -2779,7 +2932,11 @@ class _WorkspaceState extends State<Workspace> {
                   ),
                   child: Row(
                     children: [
-                      Icon(Icons.link_rounded, color: AppTheme.primary, size: 20),
+                      Icon(
+                        Icons.link_rounded,
+                        color: AppTheme.primary,
+                        size: 20,
+                      ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Column(
@@ -2817,12 +2974,16 @@ class _WorkspaceState extends State<Workspace> {
                 runSpacing: 10,
                 children: [
                   OutlinedButton.icon(
-                    onPressed: busy ? null : () => changeModel(ModelAction.link),
+                    onPressed: busy
+                        ? null
+                        : () => changeModel(ModelAction.link),
                     icon: const Icon(Icons.folder_open_rounded, size: 18),
                     label: const Text('Vincular outro arquivo'),
                   ),
                   OutlinedButton.icon(
-                    onPressed: scanningModels || busy ? null : () => scanForModels(),
+                    onPressed: scanningModels || busy
+                        ? null
+                        : () => scanForModels(),
                     icon: scanningModels
                         ? const SizedBox.square(
                             dimension: 16,
@@ -2843,17 +3004,23 @@ class _WorkspaceState extends State<Workspace> {
                 runSpacing: 10,
                 children: [
                   FilledButton.icon(
-                    onPressed: busy ? null : () => changeModel(ModelAction.download),
+                    onPressed: busy
+                        ? null
+                        : () => changeModel(ModelAction.download),
                     icon: const Icon(Icons.download_rounded, size: 18),
                     label: const Text('Baixar modelo (~2.6 GB)'),
                   ),
                   OutlinedButton.icon(
-                    onPressed: busy ? null : () => changeModel(ModelAction.link),
+                    onPressed: busy
+                        ? null
+                        : () => changeModel(ModelAction.link),
                     icon: const Icon(Icons.folder_open_rounded, size: 18),
                     label: const Text('Vincular arquivo (.litertlm)'),
                   ),
                   OutlinedButton.icon(
-                    onPressed: scanningModels || busy ? null : () => scanForModels(),
+                    onPressed: scanningModels || busy
+                        ? null
+                        : () => scanForModels(),
                     icon: scanningModels
                         ? const SizedBox.square(
                             dimension: 16,
@@ -2899,7 +3066,11 @@ class _WorkspaceState extends State<Workspace> {
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.memory_rounded, color: AppTheme.textSecondary, size: 24),
+                      const Icon(
+                        Icons.memory_rounded,
+                        color: AppTheme.textSecondary,
+                        size: 24,
+                      ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
@@ -2930,7 +3101,9 @@ class _WorkspaceState extends State<Workspace> {
                         onPressed: busy || (ai.linkedPath == path)
                             ? null
                             : () => linkSpecificModel(path),
-                        child: Text(ai.linkedPath == path ? 'Vinculado' : 'Vincular'),
+                        child: Text(
+                          ai.linkedPath == path ? 'Vinculado' : 'Vincular',
+                        ),
                       ),
                     ],
                   ),

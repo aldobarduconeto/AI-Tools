@@ -38,15 +38,22 @@ bool FlutterWindow::OnCreate() {
         if (call.method_name() == "minimize") {
           ShowWindow(hwnd, SW_MINIMIZE);
           result->Success();
+        } else if (call.method_name() == "hide" || call.method_name() == "close") {
+          ShowWindow(hwnd, SW_HIDE);
+          result->Success();
+        } else if (call.method_name() == "show") {
+          ShowWindow(hwnd, SW_RESTORE);
+          SetForegroundWindow(hwnd);
+          result->Success();
+        } else if (call.method_name() == "quit") {
+          PostQuitMessage(0);
+          result->Success();
         } else if (call.method_name() == "maximize") {
           if (IsZoomed(hwnd)) {
             ShowWindow(hwnd, SW_RESTORE);
           } else {
             ShowWindow(hwnd, SW_MAXIMIZE);
           }
-          result->Success();
-        } else if (call.method_name() == "close") {
-          PostMessage(hwnd, WM_CLOSE, 0, 0);
           result->Success();
         } else if (call.method_name() == "isMaximized") {
           result->Success(flutter::EncodableValue(static_cast<bool>(IsZoomed(hwnd))));

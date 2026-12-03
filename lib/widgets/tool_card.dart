@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../models/tool_definitions.dart';
 import '../theme/app_theme.dart';
 
@@ -29,19 +29,26 @@ class ToolCard extends StatelessWidget {
         hoverColor: accent.withValues(alpha: 0.05),
         splashColor: accent.withValues(alpha: 0.1),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               // Ícone com fundo com gradiente e tonalidade da categoria
               Container(
-                width: 44,
-                height: 44,
+              width: 48,
+              height: 48,
                 decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.12),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    accent.withValues(alpha: 0.2),
+                    accent.withValues(alpha: 0.07),
+                  ],
+                ),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: accent.withValues(alpha: 0.22),
+                  color: accent.withValues(alpha: 0.28),
                   ),
                 ),
                 child: Icon(tool.icon, color: accent, size: 22),
@@ -60,7 +67,7 @@ class ToolCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: AppTheme.textPrimary,
-                        fontSize: 14.5,
+                        fontSize: 15,
                         fontWeight: FontWeight.w700,
                         letterSpacing: -0.2,
                       ),
@@ -72,7 +79,7 @@ class ToolCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: AppTheme.textSecondary,
-                        fontSize: 12.0,
+                        fontSize: 12.5,
                         height: 1.25,
                       ),
                     ),

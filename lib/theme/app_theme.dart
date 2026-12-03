@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Opção de cor de destaque com nome legível e cor correspondente.
 class AccentColorOption {
@@ -54,12 +54,12 @@ class AppTheme {
   }
 
   // Fundo e superfícies (estilo dark moderno refinado)
-  static const background = Color(0xFF0D1117);
-  static const surface = Color(0xFF161B22);
-  static const surfaceCard = Color(0xFF1C222C);
-  static const surfaceElevated = Color(0xFF222935);
-  static const border = Color(0xFF2D3540);
-  static const borderSubtle = Color(0xFF212832);
+  static const background = Color(0xFF10151A);
+  static const surface = Color(0xFF151B21);
+  static const surfaceCard = Color(0xFF1A2128);
+  static const surfaceElevated = Color(0xFF222A32);
+  static const border = Color(0xFF2A343D);
+  static const borderSubtle = Color(0xFF222B33);
 
   // Acentos de categoria
   static Color get textAccent => primary; // Segue o destaque do aplicativo
@@ -70,8 +70,8 @@ class AppTheme {
 
   // Textos
   static const textPrimary = Color(0xFFF0F6FC);
-  static const textSecondary = Color(0xFF9CA3AF);
-  static const textMuted = Color(0xFF6B7280);
+  static const textSecondary = Color(0xFFAAB4BE);
+  static const textMuted = Color(0xFF7C8994);
 
   // Bordas e Raios
   static const radiusSmall = 10.0;

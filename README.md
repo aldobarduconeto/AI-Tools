@@ -68,6 +68,11 @@ Conversação interativa com campo para inserção de texto, seletor de anexos u
 - Sistema de marcação rápida de ferramentas prediletas diretamente nos cards do catálogo.
 - Histórico completo de execuções com persistência local criptograficamente segura via `SharedPreferences`, com busca e cópia facilitada.
 
+### 4. Agentes com ferramentas MCP (desktop)
+- Cadastre servidores MCP locais por comando e argumentos ou importe configurações detectadas do Claude Desktop, Cursor e VS Code na tela **Agentes e tarefas → MCP**.
+- Escolha quais servidores cada agente pode usar. Durante uma tarefa, o modelo local escolhe ferramentas pelo protocolo MCP `stdio` e recebe os resultados para concluir o trabalho.
+- A varredura importa configurações conhecidas; ela não inicia os servidores. Servidores habilitados só são executados para agentes que os selecionaram. Suporte a transportes remotos HTTP ainda não está incluído.
+
 ---
 
 ## Catálogo de Ferramentas
@@ -173,6 +178,17 @@ O AI Tools não apenas analisa, mas também sintetiza e exporta mídias finaliza
 
 ## Arquitetura e Estrutura do Código
 
+Os recursos do aplicativo são organizados em serviços locais, sem depender de um backend remoto:
+
+- `LocalAi` inicializa os modelos LiteRT-LM, gerencia perfis e transmite respostas locais.
+- `AppSettingsService` persiste preferências, tela inicial e ferramentas favoritas.
+- `HistoryService` guarda até 50 resultados e ignora entradas danificadas sem perder o restante do histórico.
+- `AgentExecutionService` executa tarefas com o modelo local e coordena chamadas às ferramentas MCP selecionadas.
+- `AgentScheduler` e `AgentRepository` cuidam do agendamento e persistência de agentes/tarefas.
+- `McpClient` importa configurações conhecidas e conversa com servidores MCP por `stdio` no desktop.
+- `Attachment`, `MediaExport` e `desktop_media.dart` tratam leitura, conversão e exportação de arquivos.
+- `DesktopStartup` e `WindowController` integram inicialização e controles de janela quando disponíveis.
+
 ```
 AI-Tools/
 ├── .github/workflows/
@@ -182,6 +198,10 @@ AI-Tools/
 ├── docs/
 │   └── screenshots/               # Imagens de demonstração para a documentação
 ├── lib/
+│   ├── services/
+│   │   ├── agent_execution_service.dart # Execução local de agentes e ferramentas MCP
+│   │   ├── app_settings_service.dart    # Preferências e favoritos
+│   │   └── history_service.dart         # Histórico local de resultados
 │   ├── models/
 │   │   └── tool_definitions.dart  # Enums Tool, ToolCategory, ModelProfile e ModelAction
 │   ├── theme/

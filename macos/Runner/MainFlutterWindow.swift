@@ -1,19 +1,20 @@
 import Cocoa
 import FlutterMacOS
 
-class MainFlutterWindow: NSWindow {
+class MainFlutterWindow: NSWindow, NSWindowDelegate {
   private var windowChannel: FlutterMethodChannel?
 
   override func awakeFromNib() {
+    self.delegate = self
     let flutterViewController = FlutterViewController()
     let windowFrame = self.frame
     self.contentViewController = flutterViewController
     self.setFrame(windowFrame, display: true)
 
-    // Remove titlebar and make full size content view
+    // Remove the native title bar; the Flutter app draws its own header.
+    self.styleMask.remove(.titled)
     self.titleVisibility = .hidden
     self.titlebarAppearsTransparent = true
-    self.styleMask.insert(.fullSizeContentView)
     self.isMovableByWindowBackground = false
 
     // Hide native Mac traffic lights so our integrated custom faróis handle actions
@@ -34,11 +35,18 @@ class MainFlutterWindow: NSWindow {
       case "minimize":
         self.miniaturize(nil)
         result(nil)
+      case "hide", "close":
+        self.orderOut(nil)
+        result(nil)
+      case "show":
+        self.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        result(nil)
+      case "quit":
+        NSApp.terminate(nil)
+        result(nil)
       case "maximize":
         self.zoom(nil)
-        result(nil)
-      case "close":
-        self.performClose(nil)
         result(nil)
       case "isMaximized":
         result(self.isZoomed)
@@ -53,6 +61,11 @@ class MainFlutterWindow: NSWindow {
     }
 
     super.awakeFromNib()
+  }
+
+  func windowShouldClose(_ sender: NSWindow) -> Bool {
+    sender.orderOut(nil)
+    return false
   }
 }
 

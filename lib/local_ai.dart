@@ -40,7 +40,7 @@ class LocalAi {
   List<ModelProfile> get models => List.unmodifiable(_models);
   final List<ModelProfile> _models = [defaultModel];
 
-  // Mapeamento: ID da categoria (0: Texto, 1: Mídia, 2: Áudio, 3: Chat) -> ID do modelo
+  // Mapeamento: 0 Texto/Chat, 1 Mídia, 2 Áudio, 3 Código -> ID do modelo.
   Map<int, String> get categoryAssignments =>
       Map.unmodifiable(_categoryAssignments);
   final Map<int, String> _categoryAssignments = {};
@@ -74,7 +74,7 @@ class LocalAi {
 
       // Tenta carregar o modelo ativo salvo
       final active = activeModel;
-      if (active.path != null && File(active.path!).existsSync()) {
+      if (active.path != null && await File(active.path!).exists()) {
         try {
           await _activateLinkedModel(active.path!);
           _linkedPath = active.path;
@@ -83,7 +83,7 @@ class LocalAi {
       }
 
       final legacySavedPath = await _preferences.getString(_linkedModelPathKey);
-      if (legacySavedPath != null && File(legacySavedPath).existsSync()) {
+      if (legacySavedPath != null && await File(legacySavedPath).exists()) {
         try {
           await _activateLinkedModel(legacySavedPath);
           _linkedPath = legacySavedPath;
@@ -96,7 +96,7 @@ class LocalAi {
       }
 
       // Procura automaticamente por modelos baixados no computador
-      final detected = await scanLocalModels();
+      final detected = await scanLocalModels(broad: false);
       if (detected.isNotEmpty) {
         try {
           final first = detected.first;
@@ -204,7 +204,7 @@ class LocalAi {
     await _saveConfig();
   }
 
-  /// Define qual modelo atende a uma categoria específica (0: Texto, 1: Mídia, 2: Áudio, 3: Chat).
+  /// Define qual modelo atende a uma categoria (0: Texto/Chat, 1: Mídia, 2: Áudio, 3: Código).
   /// Passar `null` restaura o uso do modelo padrão.
   Future<void> assignCategoryModel(int categoryId, String? modelId) async {
     if (modelId == null) {
@@ -247,8 +247,9 @@ class LocalAi {
     await _preferences.setString(_activeModelIdKey, profile.id);
   }
 
-  /// Escaneia pastas padrão do usuário procurando arquivos de modelo (.litertlm, .bin, .task)
-  Future<List<String>> scanLocalModels() async {
+  /// Escaneia pastas conhecidas sem bloquear a interface.
+  /// A busca ampla também inclui a raiz do usuário e a pasta de execução.
+  Future<List<String>> scanLocalModels({bool broad = true}) async {
     if (kIsWeb) return const [];
     final results = <String>[];
     final searchDirs = <Directory>[];
@@ -262,22 +263,21 @@ class LocalAi {
           Directory('$userHome/Documents'),
           Directory('$userHome/models'),
           Directory('$userHome/.cache'),
-          Directory(userHome),
         ]);
+        if (broad) searchDirs.add(Directory(userHome));
       }
       final localAppData = Platform.environment['LOCALAPPDATA'];
       if (localAppData != null && localAppData.isNotEmpty) {
         searchDirs.add(Directory('$localAppData/Google/LiteRT-LM'));
         searchDirs.add(Directory('$localAppData/flutter_edge_ai'));
       }
-      searchDirs.add(Directory.current);
+      if (broad) searchDirs.add(Directory.current);
     } catch (_) {}
 
     for (final dir in searchDirs) {
       try {
-        if (!dir.existsSync()) continue;
-        final entities = dir.listSync(followLinks: false);
-        for (final entity in entities) {
+        if (!await dir.exists()) continue;
+        await for (final entity in dir.list(followLinks: false)) {
           if (entity is File) {
             final name = entity.uri.pathSegments.last.toLowerCase();
             if (name.endsWith('.litertlm') ||
@@ -294,7 +294,7 @@ class LocalAi {
                 folderName.contains('model') ||
                 folderName.contains('litert')) {
               try {
-                for (final sub in entity.listSync(followLinks: false)) {
+                await for (final sub in entity.list(followLinks: false)) {
                   if (sub is File) {
                     final subName = sub.uri.pathSegments.last.toLowerCase();
                     if (subName.endsWith('.litertlm') ||

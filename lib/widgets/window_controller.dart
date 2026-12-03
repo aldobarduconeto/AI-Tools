@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -30,11 +31,32 @@ class WindowController {
     } catch (_) {}
   }
 
-  /// Fecha a aplicação.
+  /// Oculta a janela e mantém o app ativo na bandeja do sistema.
   static Future<void> close() async {
+    await hide();
+  }
+
+  static Future<void> hide() async {
     if (!isDesktop) return;
     try {
-      await _channel.invokeMethod('close');
+      await _channel.invokeMethod('hide');
+    } catch (_) {
+      await minimize();
+    }
+  }
+
+  static Future<void> show() async {
+    if (!isDesktop) return;
+    try {
+      await _channel.invokeMethod('show');
+    } catch (_) {}
+  }
+
+  /// Encerra o app explicitamente pelo menu da bandeja.
+  static Future<void> quit() async {
+    if (!isDesktop) return;
+    try {
+      await _channel.invokeMethod('quit');
     } catch (_) {
       exit(0);
     }
@@ -52,10 +74,13 @@ class WindowController {
   }
 
   /// Inicia o arrasto da janela pelo cursor do mouse via SO nativo.
-  static Future<void> startDragging() async {
+  static Future<void> startDragging(Offset globalPosition) async {
     if (!isDesktop) return;
     try {
-      await _channel.invokeMethod('startDragging');
+      await _channel.invokeMethod('startDragging', {
+        'x': globalPosition.dx,
+        'y': globalPosition.dy,
+      });
     } catch (_) {}
   }
 }
