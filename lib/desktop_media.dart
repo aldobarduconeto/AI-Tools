@@ -32,21 +32,31 @@ class DesktopMedia {
         ];
       });
 
-  static Future<bool> videoClip(String input, double? end) => _convert(
-    'video.mp4',
-    (_) async => [
-      '-i',
-      input,
+  static Future<bool> videoClip(
+    String input,
+    double start,
+    double? end,
+    bool removeAudio,
+    bool grayscale,
+  ) => _convert('video.mp4', (_) async {
+    final arguments = <String>['-i', input];
+    if (start > 0) arguments.addAll(['-ss', start.toString()]);
+    if (end != null) arguments.addAll(['-t', (end - start).toString()]);
+    arguments.addAll([
       '-map',
       '0:v:0',
-      '-map',
-      '0:a:0?',
-      if (end != null) ...['-t', end.toString()],
-      ..._videoOptions,
-      '-c:a',
-      'aac',
-    ],
-  );
+      if (removeAudio) '-an' else ...['-map', '0:a:0?', '-c:a', 'aac'],
+      '-vf',
+      '${grayscale ? 'hue=s=0,' : ''}pad=ceil(iw/2)*2:ceil(ih/2)*2',
+      '-c:v',
+      'libx264',
+      '-pix_fmt',
+      'yuv420p',
+      '-movflags',
+      '+faststart',
+    ]);
+    return arguments;
+  });
 
   static const _videoOptions = [
     '-vf',

@@ -28,75 +28,118 @@ class AgentExecutionService {
           (server) => agent.mcpServerIds.contains(server.id) && server.enabled,
         )
         .toList();
-    final availableTools = <String, (McpServer, String)>{};
-    final toolSpecs = <Map<String, dynamic>>[];
-    for (final server in servers) {
-      for (final tool in await mcpClient.listTools(server)) {
-        final name = tool['name'];
-        if (name is! String || name.isEmpty) continue;
-        final key = '${server.id}::$name';
-        availableTools[key] = (server, name);
-        toolSpecs.add({
-          'name': key,
-          'description': tool['description'] ?? '',
-          'inputSchema': tool['inputSchema'] ?? const {'type': 'object'},
-        });
-      }
-    }
-
-    var prompt = task.instructions;
-    for (var call = 0; call <= maxToolCalls; call++) {
-      final toolInstructions = toolSpecs.isEmpty
-          ? ''
-          : '\nFerramentas MCP disponíveis: ${jsonEncode(toolSpecs)}. '
-                'Se precisar chamar uma ferramenta, responda somente com JSON '
-                '{"tool":"<nome completo>","arguments":{...}}. '
-                'Quando concluir, responda somente com JSON {"final":"resposta"}. '
-                'Use apenas ferramentas listadas.';
-      final response = StringBuffer();
-      await for (final chunk in ai.generate(
-        formatInstruction(
-          'Atue como agente "${agent.name}". ${agent.instructions}\n'
-          'Execute a tarefa original sem perder seu contexto. $toolInstructions',
-        ),
-        'Tarefa original: ${task.instructions}\nContexto recente: $prompt',
-      )) {
-        response.write(chunk);
+    final sessions = <McpToolSession>[];
+    try {
+      final availableTools = <String, (McpToolSession, String)>{};
+      final toolSpecs = <Map<String, dynamic>>[];
+      for (final server in servers) {
+        final session = await mcpClient.connect(server);
+        sessions.add(session);
+        for (final tool in await session.listTools()) {
+          final name = tool['name'];
+          if (name is! String || name.isEmpty) continue;
+          final key = '${server.id}::$name';
+          availableTools[key] = (session, name);
+          toolSpecs.add({
+            'name': key,
+            'description': tool['description'] ?? '',
+            'inputSchema': tool['inputSchema'] ?? const {'type': 'object'},
+          });
+        }
       }
 
-      final text = response.toString().trim();
-      if (text.isEmpty) {
-        throw StateError('O modelo retornou uma resposta vazia.');
-      }
-      if (toolSpecs.isEmpty) return text;
+      var prompt = 'Tarefa: ${task.title}\n${task.instructions}';
+      var toolCalls = 0;
+      var retriedInvalidResponse = false;
+      for (var turn = 0; turn <= maxToolCalls + 1; turn++) {
+        final toolInstructions = toolSpecs.isEmpty
+            ? '\nConclua a tarefa e responda diretamente.'
+            : '\nFerramentas MCP disponíveis: ${jsonEncode(toolSpecs)}. '
+                  'Você deve usar essas ferramentas quando forem necessárias '
+                  'para executar a tarefa. Responda somente com um objeto JSON '
+                  '{"tool":"<nome completo>","arguments":{...}} para chamar '
+                  'uma ferramenta, ou {"final":"resultado concluído"} quando '
+                  'terminar. Não escreva planos ou explicações fora do JSON. '
+                  'Use apenas as ferramentas listadas e siga o inputSchema.';
+        final response = StringBuffer();
+        await for (final chunk in ai.generate(
+          formatInstruction(
+            'Atue como agente "${agent.name}". ${agent.instructions}\n'
+            'Execute a tarefa, use ferramentas MCP reais quando necessário e '
+            'continue até ter um resultado. $toolInstructions',
+          ),
+          'Tarefa original: ${task.title}\n${task.instructions}\n'
+          'Contexto e resultados recentes: $prompt',
+        )) {
+          response.write(chunk);
+        }
 
-      final decision = _decodeDecision(text);
-      if (decision == null) return text;
-      final finalText = decision['final'];
-      if (finalText is String) return finalText;
+        final text = response.toString().trim();
+        if (text.isEmpty) {
+          throw StateError('O modelo retornou uma resposta vazia.');
+        }
+        if (toolSpecs.isEmpty) return text;
 
-      final toolName = decision['tool'];
-      if (toolName == null) return text;
-      final target = toolName is String ? availableTools[toolName] : null;
-      if (target == null) {
-        throw StateError('O agente solicitou uma ferramenta MCP desconhecida.');
-      }
-      if (call == maxToolCalls) {
-        throw StateError(
-          'O agente atingiu o limite de chamadas MCP desta tarefa.',
+        final decision = _decodeDecision(text);
+        if (decision == null) {
+          if (!retriedInvalidResponse) {
+            retriedInvalidResponse = true;
+            prompt =
+                'A resposta anterior não era JSON válido: $text\n'
+                'Reformule em um único objeto JSON. Use '
+                '{"tool":"nome","arguments":{}} para uma chamada ou '
+                '{"final":"resultado"} para terminar.';
+            continue;
+          }
+          throw StateError(
+            'O modelo não retornou uma chamada MCP ou resultado final em JSON. '
+            'Tente novamente ou simplifique a tarefa.',
+          );
+        }
+        final finalText = decision['final'];
+        if (finalText is String && finalText.trim().isNotEmpty) {
+          return finalText.trim();
+        }
+
+        final toolName = decision['tool'];
+        final target = toolName is String ? availableTools[toolName] : null;
+        if (target == null) {
+          throw StateError(
+            'O agente solicitou uma ferramenta MCP desconhecida.',
+          );
+        }
+        if (toolCalls >= maxToolCalls) {
+          throw StateError(
+            'O agente atingiu o limite de $maxToolCalls chamadas MCP desta tarefa.',
+          );
+        }
+        final rawArguments = decision['arguments'];
+        if (rawArguments is! Map) {
+          throw StateError(
+            'A chamada MCP não incluiu argumentos JSON válidos.',
+          );
+        }
+        final arguments = rawArguments.map(
+          (key, value) => MapEntry(key.toString(), value),
         );
+        final result = await target.$1.callTool(target.$2, arguments);
+        toolCalls++;
+        prompt =
+            'Tarefa: ${task.title}\n${task.instructions}\n'
+            'Resultado da ferramenta $toolName: ${jsonEncode(result)}\n'
+            'Continue até concluir. Use outra ferramenta se necessário ou '
+            'responda com {"final":"resultado concluído"}.';
       }
-      final rawArguments = decision['arguments'];
-      final arguments = rawArguments is Map
-          ? rawArguments.map((key, value) => MapEntry(key.toString(), value))
-          : <String, dynamic>{};
-      final result = await mcpClient.callTool(target.$1, target.$2, arguments);
-      prompt =
-          'Resultado da ferramenta $toolName: ${jsonEncode(result)}\n'
-          'Continue a tarefa. Use outra ferramenta se necessário ou responda '
-          'com {"final":"resposta final"}.';
+      throw StateError('Não foi possível concluir a tarefa do agente.');
+    } finally {
+      for (final session in sessions.reversed) {
+        try {
+          await session.close();
+        } on Object {
+          // A server may already have exited; keep closing the other sessions.
+        }
+      }
     }
-    throw StateError('Não foi possível concluir a tarefa do agente.');
   }
 
   Map<String, dynamic>? _decodeDecision(String text) {

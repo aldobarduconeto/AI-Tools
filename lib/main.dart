@@ -17,8 +17,11 @@ import 'local_ai.dart';
 import 'media_export.dart';
 import 'models/tool_definitions.dart';
 import 'services/agent_execution_service.dart';
+import 'services/audio_edit_service.dart';
 import 'services/app_settings_service.dart';
 import 'services/history_service.dart';
+import 'services/image_edit_service.dart';
+import 'services/video_edit_service.dart';
 import 'studio_hero.dart';
 import 'theme/app_theme.dart';
 import 'widgets/attachment_preview.dart';
@@ -61,6 +64,9 @@ class _WorkspaceState extends State<Workspace> {
   final settingsService = AppSettingsService();
   final historyService = HistoryService();
   late final AgentExecutionService agentExecutionService;
+  late final AudioEditService audioEditService;
+  late final ImageEditService imageEditService;
+  late final VideoEditService videoEditService;
   late final AgentScheduler agentScheduler;
   final McpClient mcpClient = McpClient();
   tray.TrayIcon? trayIcon;
@@ -99,6 +105,8 @@ class _WorkspaceState extends State<Workspace> {
   bool loading = true;
   double progress = 0;
   String output = '';
+  String generatedMediaText = '';
+  Uint8List? generatedPosterImage;
   String failure = '';
   String? modelFailure;
 
@@ -130,6 +138,9 @@ class _WorkspaceState extends State<Workspace> {
       mcpClient: mcpClient,
       formatInstruction: qualityInstruction,
     );
+    videoEditService = VideoEditService(ai: ai);
+    imageEditService = ImageEditService(ai: ai);
+    audioEditService = AudioEditService(ai: ai);
     agentScheduler = AgentScheduler(
       repository: AgentRepository(),
       canRun: () => mounted && !loading && !busy && ai.installed,
@@ -278,6 +289,8 @@ class _WorkspaceState extends State<Workspace> {
       tool = selected;
       input.text = entry?.input ?? '';
       output = entry?.output ?? '';
+      generatedMediaText = '';
+      generatedPosterImage = null;
       failure = '';
       page = selected.category;
       attachment = null;
@@ -323,22 +336,63 @@ class _WorkspaceState extends State<Workspace> {
         if (lastUiUpdate == null ||
             now.difference(lastUiUpdate) >= const Duration(milliseconds: 48)) {
           final snapshot = response.toString();
-          setState(() => output = snapshot);
+          if (tool != Tool.mediaGenerate && tool != Tool.audioGenerate) {
+            setState(() => output = snapshot);
+          }
           lastUiUpdate = now;
         }
       }
       if (!mounted) return;
       final finalOutput = response.toString();
-      setState(() => output = finalOutput);
       if (finalOutput.trim().isEmpty) {
         setState(() => failure = 'O modelo retornou uma resposta vazia.');
-      } else if (saveHistory) {
-        history.insert(
-          0,
-          HistoryItem(tool: tool, input: request, output: finalOutput),
-        );
-        if (history.length > HistoryService.maxEntries) history.removeLast();
-        await persist();
+      } else {
+        if (tool == Tool.mediaGenerate) {
+          setState(() => exporting = true);
+          try {
+            final png = await MediaExport.poster(finalOutput);
+            if (!mounted) return;
+            setState(() {
+              generatedMediaText = finalOutput;
+              generatedPosterImage = png;
+              output = 'Imagem gerada e pronta para uso.';
+            });
+            final saved = await MediaExport.save(
+              png,
+              'imagem-gerada.png',
+              'image/png',
+            );
+            if (saved) notice('Imagem gerada e salva como PNG.');
+          } finally {
+            if (mounted) setState(() => exporting = false);
+          }
+        } else if (tool == Tool.audioGenerate) {
+          setState(() {
+            output = 'Gerando arquivo de áudio local…';
+            exporting = true;
+          });
+          try {
+            final saved = await MediaExport.saveNarration(
+              finalOutput,
+              mp3Bitrate,
+            );
+            if (!mounted) return;
+            setState(() => output = 'Narração MP3 gerada.');
+            if (saved) notice('Áudio gerado e salvo como MP3.');
+          } finally {
+            if (mounted) setState(() => exporting = false);
+          }
+        } else {
+          setState(() => output = finalOutput);
+        }
+        if (saveHistory) {
+          history.insert(
+            0,
+            HistoryItem(tool: tool, input: request, output: finalOutput),
+          );
+          if (history.length > HistoryService.maxEntries) history.removeLast();
+          await persist();
+        }
       }
     } catch (error) {
       if (mounted) setState(() => failure = 'Falha na geração local:\n$error');
@@ -664,9 +718,7 @@ class _WorkspaceState extends State<Workspace> {
         ),
         bottomNavigationBar: wide || page == 5 || page == 6 || page == 7
             ? null
-            : SafeArea(
-                child: _buildNavigation(vertical: false),
-              ),
+            : SafeArea(child: _buildNavigation(vertical: false)),
       ),
     );
   }
@@ -959,9 +1011,7 @@ class _WorkspaceState extends State<Workspace> {
       for (final (label, icon, _) in mobileTabs)
         NavigationDestination(icon: Icon(icon), label: label),
     ];
-    final selectedIndex = page >= 0 && page <= 4
-        ? page
-        : 0;
+    final selectedIndex = page >= 0 && page <= 4 ? page : 0;
     return NavigationBar(
       selectedIndex: selectedIndex,
       onDestinationSelected: (index) {
@@ -1633,17 +1683,15 @@ class _WorkspaceState extends State<Workspace> {
     );
   }
 
-  Future<void> exportMedia({
-    bool videoPoster = false,
-    bool jpeg = false,
-  }) async {
+  Future<void> exportMedia({bool videoPoster = false}) async {
     if (busy) return;
-    final file = attachment;
-    final text = exportText;
+    final text = tool == Tool.mediaGenerate && generatedMediaText.isNotEmpty
+        ? generatedMediaText
+        : exportText;
     final selectedTool = tool;
     double? seconds;
-    if (videoPoster || selectedTool == Tool.videoEdit) {
-      final duration = await chooseVideoDuration(poster: videoPoster);
+    if (videoPoster) {
+      final duration = await chooseVideoDuration(poster: true);
       if (!mounted || duration == null || busy) return;
       seconds = duration.seconds;
     }
@@ -1657,27 +1705,6 @@ class _WorkspaceState extends State<Workspace> {
           text,
           seconds!,
         ),
-        Tool.videoEdit => await MediaExport.videoClip(file!, seconds),
-        Tool.mediaGenerate => await MediaExport.save(
-          await MediaExport.poster(text),
-          'cartaz.png',
-          'image/png',
-        ),
-        Tool.imageEdit when jpeg => await MediaExport.saveJpeg(
-          await MediaExport.grayscale(file!.parts.single),
-          'imagem-cinza.jpg',
-        ),
-        Tool.imageEdit => await MediaExport.save(
-          await MediaExport.grayscale(file!.parts.single),
-          'imagem-cinza.png',
-          'image/png',
-        ),
-        Tool.audioEdit => await MediaExport.saveMp3(
-          MediaExport.normalizeWav(file!.parts.single),
-          mp3Bitrate,
-          'audio-normalizado.mp3',
-        ),
-        Tool.audioGenerate => await MediaExport.saveNarration(text, mp3Bitrate),
         _ => throw StateError('Exportação indisponível.'),
       };
       if (saved) notice('Arquivo exportado e salvo com sucesso.');
@@ -1688,27 +1715,123 @@ class _WorkspaceState extends State<Workspace> {
     }
   }
 
+  Future<void> editVideo() async {
+    final video = attachment;
+    final request = input.text.trim();
+    if (busy || video == null || request.isEmpty || !ai.installed) return;
+    setState(() {
+      generating = true;
+      exporting = true;
+      failure = '';
+      output = '';
+    });
+    try {
+      final saved = await videoEditService.edit(video, request);
+      if (saved && mounted) {
+        notice('O modelo aplicou a edição e exportou um novo MP4.');
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => failure = 'Não foi possível aplicar a edição:\n$error');
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          generating = false;
+          exporting = false;
+        });
+      }
+    }
+  }
+
+  Future<void> editImage() async {
+    final image = attachment;
+    final request = input.text.trim();
+    if (busy || image == null || request.isEmpty || !ai.installed) return;
+    setState(() {
+      generating = true;
+      exporting = true;
+      failure = '';
+      output = '';
+    });
+    try {
+      final bytes = await imageEditService.edit(image, request);
+      final saved = await MediaExport.save(
+        bytes,
+        'imagem-editada.png',
+        'image/png',
+      );
+      if (saved && mounted) notice('Edição aplicada e imagem salva como PNG.');
+    } catch (error) {
+      if (mounted) {
+        setState(() => failure = 'Não foi possível aplicar a edição:\n$error');
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          generating = false;
+          exporting = false;
+        });
+      }
+    }
+  }
+
+  Future<void> editAudio() async {
+    final audio = attachment;
+    final request = input.text.trim();
+    if (busy || audio == null || request.isEmpty || !ai.installed) return;
+    setState(() {
+      generating = true;
+      exporting = true;
+      failure = '';
+      output = '';
+    });
+    try {
+      final wav = await audioEditService.edit(audio, request);
+      final saved = await MediaExport.saveMp3(
+        wav,
+        mp3Bitrate,
+        'audio-editado.mp3',
+      );
+      if (saved && mounted) notice('Áudio normalizado e salvo como MP3.');
+    } catch (error) {
+      if (mounted) {
+        setState(() => failure = 'Não foi possível aplicar a edição:\n$error');
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          generating = false;
+          exporting = false;
+        });
+      }
+    }
+  }
+
+  Widget _mediaEditControls() => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(switch (tool) {
+            Tool.videoEdit => 'A edição será aplicada ao vídeo original',
+            Tool.imageEdit => 'A edição será aplicada à imagem original',
+            _ => 'A edição será aplicada ao áudio original',
+          }, style: TextStyle(fontWeight: FontWeight.w700)),
+          SizedBox(height: 6),
+          Text(switch (tool) {
+            Tool.videoEdit => 'Descreva o resultado desejado. O Gemma identifica um corte por tempo, remoção de áudio ou conversão para preto e branco e exporta um novo MP4.',
+            Tool.imageEdit => 'Descreva o efeito de cor desejado. O Gemma escolhe a operação e o app exporta a imagem editada como PNG.',
+            _ => 'Descreva o ajuste desejado. O Gemma interpreta o pedido e o app exporta o áudio processado como MP3.',
+          }, style: TextStyle(color: AppTheme.textSecondary, fontSize: 13)),
+        ],
+      ),
+    ),
+  );
+
   Widget? exportButton() {
-    final hasText = exportText.isNotEmpty;
-    final label = switch (tool) {
-      Tool.mediaGenerate when hasText && MediaExport.supportsImages =>
-        'Criar cartaz PNG com o texto',
-      Tool.audioGenerate when hasText && MediaExport.supportsAudio =>
-        'Gerar narração MP3 offline',
-      Tool.imageEdit when attachment != null && MediaExport.supportsImages =>
-        'Salvar imagem em preto e branco (PNG)',
-      Tool.videoEdit when attachment != null && MediaExport.supportsVideo =>
-        'Exportar vídeo inteiro ou recortar',
-      Tool.audioEdit when attachment != null && MediaExport.supportsAudio =>
-        'Salvar MP3 normalizado',
-      _ => null,
-    };
-    if (label == null) return null;
-    return OutlinedButton.icon(
-      onPressed: busy ? null : exportMedia,
-      icon: const Icon(Icons.save_alt_rounded),
-      label: Text(label),
-    );
+    return null;
   }
 
   List<Widget> toolView() => [
@@ -1807,36 +1930,99 @@ class _WorkspaceState extends State<Workspace> {
           ),
         ),
       if (kind == AttachmentKind.video)
-        Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Text(
-            Attachment.nativeExportSupported
-                ? 'A análise usa até três quadros amostrados, sem áudio.'
-                : 'A análise usa um quadro do vídeo, sem áudio.',
-            style: const TextStyle(color: AppTheme.textMuted, fontSize: 12),
+        if (tool == Tool.videoEdit)
+          const Padding(
+            padding: EdgeInsets.only(top: 4),
+            child: Text(
+              'A edição cria um MP4 novo; o vídeo original não é alterado.',
+              style: TextStyle(color: AppTheme.textMuted, fontSize: 12),
+            ),
+          )
+        else
+          const Padding(
+            padding: EdgeInsets.only(top: 4),
+            child: Text(
+              'A análise visual usa quadros do vídeo e não processa o áudio.',
+              style: TextStyle(color: AppTheme.textMuted, fontSize: 12),
+            ),
           ),
-        ),
       const SizedBox(height: 14),
     ],
-    TextField(
-      controller: input,
-      enabled: !busy,
-      minLines: 4,
-      maxLines: 8,
-      maxLength: 4000,
-      onChanged: (_) => setState(() {}),
-      decoration: InputDecoration(
-        labelText: 'Sua solicitação',
-        alignLabelWithHint: true,
-        hintText: tool == Tool.translate
-            ? 'Informe o idioma de destino e cole o texto…'
-            : tool == Tool.customApp
-            ? 'Especificação do app customizado ou use o painel acima…'
-            : 'Digite ou cole o texto aqui…',
+    if (tool == Tool.videoEdit ||
+        tool == Tool.imageEdit ||
+        tool == Tool.audioEdit)
+      _mediaEditControls()
+    else
+      TextField(
+        controller: input,
+        enabled: !busy,
+        minLines: 4,
+        maxLines: 8,
+        maxLength: 4000,
+        onChanged: (_) => setState(() {}),
+        decoration: InputDecoration(
+          labelText:
+              tool == Tool.videoEdit ||
+                  tool == Tool.imageEdit ||
+                  tool == Tool.audioEdit
+              ? 'Descreva a edição desejada'
+              : tool == Tool.mediaGenerate || tool == Tool.audioGenerate
+              ? 'Descreva o que deseja gerar'
+              : 'Sua solicitação',
+          alignLabelWithHint: true,
+          hintText: tool == Tool.translate
+              ? 'Informe o idioma de destino e cole o texto…'
+              : tool == Tool.customApp
+              ? 'Especificação do app customizado ou use o painel acima…'
+              : tool == Tool.videoEdit
+              ? 'Ex.: corte do segundo 5 ao 12 e remova o áudio…'
+              : tool == Tool.imageEdit
+              ? 'Ex.: aumente o contraste e a saturação…'
+              : tool == Tool.audioEdit
+              ? 'Ex.: normalize o volume…'
+              : tool == Tool.mediaGenerate
+              ? 'Descreva uma imagem ou vídeo para gerar…'
+              : tool == Tool.audioGenerate
+              ? 'Descreva a narração ou áudio desejado…'
+              : 'Digite ou cole o texto aqui…',
+        ),
       ),
-    ),
     const SizedBox(height: 14),
-    if (!ai.supported || !ai.installed)
+    if (tool == Tool.videoEdit ||
+        tool == Tool.imageEdit ||
+        tool == Tool.audioEdit)
+      if (!ai.installed)
+        OutlinedButton.icon(
+          onPressed: busy ? null : () => navigate(6),
+          icon: const Icon(Icons.memory_rounded),
+          label: const Text('Configurar modelo local Gemma'),
+        )
+      else
+        FilledButton.icon(
+          onPressed: busy || attachment == null || input.text.trim().isEmpty
+              ? null
+              : switch (tool) {
+                  Tool.videoEdit => editVideo,
+                  Tool.imageEdit => editImage,
+                  Tool.audioEdit => editAudio,
+                  _ => null,
+                },
+          icon: Icon(switch (tool) {
+            Tool.videoEdit => Icons.movie_creation_outlined,
+            Tool.imageEdit => Icons.tune_rounded,
+            _ => Icons.graphic_eq_rounded,
+          }),
+          label: Text(
+            generating
+                ? 'Aplicando edição…'
+                : switch (tool) {
+                    Tool.videoEdit => 'Editar e exportar vídeo',
+                    Tool.imageEdit => 'Editar e exportar imagem',
+                    _ => 'Editar e exportar áudio',
+                  },
+          ),
+        )
+    else if (!ai.supported || !ai.installed)
       OutlinedButton.icon(
         onPressed: busy ? null : () => navigate(6),
         icon: const Icon(Icons.memory_rounded),
@@ -1852,7 +2038,17 @@ class _WorkspaceState extends State<Workspace> {
             ? null
             : generate,
         icon: const Icon(Icons.auto_awesome_rounded),
-        label: Text(generating ? 'Gerando resposta local…' : 'Gerar resposta'),
+        label: Text(
+          generating
+              ? (tool == Tool.mediaGenerate || tool == Tool.audioGenerate
+                    ? 'Gerando mídia…'
+                    : 'Gerando resposta local…')
+              : tool == Tool.mediaGenerate
+              ? 'Gerar imagem PNG'
+              : tool == Tool.audioGenerate
+              ? 'Gerar áudio MP3'
+              : 'Gerar resposta',
+        ),
       ),
     if (generating)
       Padding(
@@ -1860,7 +2056,7 @@ class _WorkspaceState extends State<Workspace> {
         child: LinearProgressIndicator(color: AppTheme.primary),
       ),
     if (exporting)
-      const Padding(
+      Padding(
         padding: EdgeInsets.symmetric(vertical: 12),
         child: Row(
           children: [
@@ -1870,8 +2066,10 @@ class _WorkspaceState extends State<Workspace> {
             ),
             SizedBox(width: 12),
             Text(
-              'Exportando arquivo…',
-              style: TextStyle(color: AppTheme.textSecondary),
+              tool == Tool.videoEdit
+                  ? 'O Gemma está editando o vídeo…'
+                  : 'Exportando arquivo…',
+              style: const TextStyle(color: AppTheme.textSecondary),
             ),
           ],
         ),
@@ -1882,21 +2080,13 @@ class _WorkspaceState extends State<Workspace> {
       runSpacing: 8,
       children: [
         ?exportButton(),
-        if (MediaExport.supportsImages &&
-            tool == Tool.imageEdit &&
-            attachment != null)
-          OutlinedButton.icon(
-            onPressed: busy ? null : () => exportMedia(jpeg: true),
-            icon: const Icon(Icons.image_outlined),
-            label: const Text('Salvar em preto e branco (JPG)'),
-          ),
         if (MediaExport.supportsVideo &&
             tool == Tool.mediaGenerate &&
-            exportText.isNotEmpty)
+            (generatedMediaText.isNotEmpty || exportText.isNotEmpty))
           OutlinedButton.icon(
             onPressed: busy ? null : () => exportMedia(videoPoster: true),
             icon: const Icon(Icons.movie_outlined),
-            label: const Text('Criar vídeo com o cartaz'),
+            label: const Text('Gerar vídeo MP4 com cartaz'),
           ),
       ],
     ),
@@ -1920,8 +2110,12 @@ class _WorkspaceState extends State<Workspace> {
                         size: 18,
                       ),
                       const SizedBox(width: 8),
-                      const Text(
-                        'Resposta',
+                      Text(
+                        tool == Tool.mediaGenerate
+                            ? 'Imagem gerada'
+                            : tool == Tool.audioGenerate
+                            ? 'Áudio gerado'
+                            : 'Resposta',
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
@@ -1941,14 +2135,25 @@ class _WorkspaceState extends State<Workspace> {
                 ],
               ),
               const Divider(height: 20),
-              SelectableText(
-                output,
-                style: const TextStyle(
-                  fontSize: 14.5,
-                  height: 1.5,
-                  color: AppTheme.textPrimary,
+              if (tool == Tool.mediaGenerate && generatedPosterImage != null)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.memory(
+                    generatedPosterImage!,
+                    width: double.infinity,
+                    height: 300,
+                    fit: BoxFit.contain,
+                  ),
+                )
+              else
+                SelectableText(
+                  output,
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    height: 1.5,
+                    color: AppTheme.textPrimary,
+                  ),
                 ),
-              ),
             ],
           ),
         ),

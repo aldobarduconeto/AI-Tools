@@ -72,20 +72,40 @@ class MediaExport {
     return audio.finish();
   }
 
-  static Future<bool> videoClip(Attachment video, double? end) async {
+  static Future<bool> videoClip(
+    Attachment video, {
+    required double start,
+    required double? end,
+    required bool removeAudio,
+    required bool grayscale,
+  }) async {
+    if (!start.isFinite ||
+        start < 0 ||
+        (end != null && (!end.isFinite || end <= start))) {
+      throw const FormatException('O intervalo de corte do vídeo é inválido.');
+    }
     if (DesktopMedia.supported) {
       final path = video.path;
       if (path == null) throw StateError('Selecione o vídeo novamente.');
-      return DesktopMedia.videoClip(path, end);
+      return DesktopMedia.videoClip(path, start, end, removeAudio, grayscale);
     }
     if (_isIOS) {
       return await _channel.invokeMethod<bool>('clip', {
             'path': video.path,
+            'start': start,
             'end': end,
+            'removeAudio': removeAudio,
+            'grayscale': grayscale,
           }) ??
           false;
     }
-    return await _channel.invokeMethod<bool>('clip', {'end': end}) ?? false;
+    return await _channel.invokeMethod<bool>('clip', {
+          'start': start,
+          'end': end,
+          'removeAudio': removeAudio,
+          'grayscale': grayscale,
+        }) ??
+        false;
   }
 
   static Future<bool> saveMp3(Uint8List wav, int bitrate, String name) async {
@@ -231,6 +251,22 @@ class MediaExport {
     } finally {
       codec.dispose();
     }
+  }
+
+  static Uint8List adjustImage(Uint8List bytes, String operation) {
+    final decoded = image.decodeImage(bytes);
+    if (decoded == null) {
+      throw const FormatException('Arquivo de imagem inválido.');
+    }
+    final adjusted = switch (operation) {
+      'grayscale' => image.adjustColor(decoded, saturation: 0),
+      'brighten' => image.adjustColor(decoded, brightness: 1.2),
+      'darken' => image.adjustColor(decoded, brightness: 0.8),
+      'contrast' => image.adjustColor(decoded, contrast: 1.3),
+      'saturate' => image.adjustColor(decoded, saturation: 1.3),
+      _ => throw UnsupportedError('Efeito de imagem não suportado: $operation'),
+    };
+    return Uint8List.fromList(image.encodePng(adjusted));
   }
 
   static Future<Uint8List> _png(

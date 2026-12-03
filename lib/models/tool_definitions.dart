@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../attachment.dart';
 
 enum ModelAction { download, link, remove }
@@ -41,22 +42,22 @@ enum Tool {
     'Revise gramática, clareza e coerência. Cite os trechos problemáticos e sugira correções. Identifique alegações que precisam de fontes externas.',
   ),
   mediaGenerate(
-    'Criar conceito visual',
-    'Gere prompts de imagem e roteiros de vídeo.',
+    'Gerar imagem ou vídeo',
+    'Gere uma arte tipográfica PNG e um vídeo MP4 com a arte.',
     Icons.movie_creation_outlined,
-    'Crie um prompt visual detalhado ou um roteiro de vídeo com cenas e duração, conforme o pedido.',
+    'Crie um título curto e uma frase curta para a arte visual. Responda somente com o conteúdo final, sem introdução, prompts ou plano. O aplicativo renderiza e salva uma arte tipográfica PNG e pode gerar um MP4 com essa arte.',
   ),
   imageEdit(
-    'Planejar edição de imagem',
-    'Receba instruções de edição para sua imagem.',
+    'Editar imagem',
+    'Aplique uma edição real e salve uma nova imagem.',
     Icons.tune_rounded,
-    'Observe a imagem anexada e proponha ajustes concretos conforme a solicitação.',
+    'Interprete a solicitação e escolha uma operação de edição compatível para aplicá-la à imagem anexada.',
   ),
   videoEdit(
-    'Planejar edição de vídeo',
-    'Receba sugestões de montagem a partir de quadros.',
+    'Editar vídeo',
+    'Recorte um trecho e exporte um novo arquivo MP4.',
     Icons.video_settings_rounded,
-    'Analise os quadros em ordem e proponha ajustes de montagem. Indique que a análise se limita aos quadros e evite inferir o áudio.',
+    'Interprete o pedido de edição e aplique ao vídeo operações compatíveis de corte, remoção do áudio ou conversão para preto e branco.',
   ),
   imageVerify(
     'Verificar imagem',
@@ -71,16 +72,16 @@ enum Tool {
     'Analise os quadros em ordem e relate problemas visuais observáveis. Explique que a avaliação cobre apenas os quadros amostrados.',
   ),
   audioGenerate(
-    'Criar roteiro de áudio',
-    'Escreva narração, locução ou roteiro de podcast.',
+    'Gerar áudio',
+    'Crie uma narração MP3 local a partir do seu pedido.',
     Icons.mic_none_rounded,
     'Escreva um roteiro de áudio pronto para narrar, com pausas e tom quando solicitados.',
   ),
   audioEdit(
-    'Planejar edição de áudio',
-    'Receba sugestões de corte, ritmo e clareza.',
+    'Editar áudio',
+    'Normalize a gravação conforme o pedido e salve um novo MP3.',
     Icons.graphic_eq_rounded,
-    'Analise o clipe e proponha melhorias de edição. Distingua o que ouviu de sugestões gerais.',
+    'Interprete o pedido e aplique a normalização de volume ao áudio quando solicitada.',
   ),
   audioVerify(
     'Verificar áudio',
@@ -182,8 +183,8 @@ enum Tool {
   };
 
   String get cardDescription => switch (this) {
-    imageEdit => 'Sugestões e filtro visual.',
-    videoEdit => 'Sugestões e cortes.',
+    imageEdit => 'Aplique efeitos de cor na imagem.',
+    videoEdit => 'Edite o vídeo com a solicitação do usuário.',
     imageVerify => 'Confira detalhes visíveis.',
     customApp => 'Defina stack, design e regras personalizadas.',
     code => 'Crie interfaces e funções prontas para rodar.',
@@ -203,10 +204,12 @@ enum Tool {
   };
 
   String get promptSample => switch (this) {
-    Tool.write => 'Escreva um e-mail curto convidando a equipe para uma sessão de ideias.',
+    Tool.write =>
+      'Escreva um e-mail curto convidando a equipe para uma sessão de ideias.',
     Tool.revise => 'Deixe esta frase mais clara: A gente vai ver isso mais pra frente quando puder.',
     Tool.summary => 'Resuma em dois tópicos: O projeto terminou na sexta. A equipe vai revisar os resultados na segunda.',
-    Tool.translate => 'Traduza para o inglês: Vamos conversar amanhã sobre os próximos passos.',
+    Tool.translate =>
+      'Traduza para o inglês: Vamos conversar amanhã sobre os próximos passos.',
     Tool.verifyText => 'Verifique gramática e coerência: As equipe foram entregar o relatório ontem, mas terminarão hoje.',
     Tool.customApp => 'Aplicativo: Finanças Pessoais. Stack: Flutter/Dart. Visual: Dark Theme moderno. Recursos: Gestão de transações, gráficos de despesas por categoria e persistência local SQLite.',
     Tool.code => 'Crie um widget de card de estatística moderno em Flutter com indicador de progresso e gradiente sutil.',
@@ -218,7 +221,8 @@ enum Tool {
     Tool.ideas => 'Sugira cinco temas para uma oficina de criatividade com poucos recursos.',
     Tool.extract => 'Extraia data e responsável: Ana apresenta o plano no dia 12 de novembro.',
     Tool.mediaGenerate => 'Crie um roteiro visual curto sobre um café de bairro em uma manhã chuvosa.',
-    Tool.audioGenerate => 'Escreva uma locução de abertura para um podcast de ciência.',
+    Tool.audioGenerate =>
+      'Escreva uma locução de abertura para um podcast de ciência.',
     _ => 'Explique como dividir um projeto grande em etapas.',
   };
 }
@@ -255,7 +259,9 @@ class ModelProfile {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is ModelProfile && runtimeType == other.runtimeType && id == other.id;
+      other is ModelProfile &&
+          runtimeType == other.runtimeType &&
+          id == other.id;
 
   @override
   int get hashCode => id.hashCode;

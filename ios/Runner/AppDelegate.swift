@@ -71,6 +71,11 @@ import AVFoundation
         }
         let destination = directory.appendingPathComponent("video.mp4")
         let asset = AVURLAsset(url: URL(fileURLWithPath: path))
+        let start = arguments["start"] as? Double ?? 0
+        guard start.isFinite, start >= 0, start < CMTimeGetSeconds(asset.duration) else {
+          finishMedia(message: "O início do corte está fora da duração do vídeo.")
+          return
+        }
         guard let exporter = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetHighestQuality),
               exporter.supportedFileTypes.contains(.mp4) else {
           finishMedia(message: "Não foi possível exportar este vídeo em MP4.")
@@ -78,10 +83,38 @@ import AVFoundation
         }
         exporter.outputURL = destination
         exporter.outputFileType = .mp4
-        if let end = arguments["end"] as? Double, end.isFinite, end > 0 {
-          let requested = CMTime(seconds: end, preferredTimescale: 60000)
-          let duration = CMTimeMinimum(requested, asset.duration)
-          exporter.timeRange = CMTimeRange(start: .zero, duration: duration)
+        if (arguments["removeAudio"] as? Bool ?? false) {
+          let audioTracks = asset.tracks(withMediaType: .audio)
+          let audioMix = AVMutableAudioMix()
+          audioMix.inputParameters = audioTracks.map { track in
+            let parameters = AVMutableAudioMixInputParameters(track: track)
+            parameters.setVolume(0, at: .zero)
+            return parameters
+          }
+          exporter.audioMix = audioMix
+        }
+        if arguments["grayscale"] as? Bool ?? false {
+          exporter.videoComposition = AVVideoComposition(asset: asset) { request in
+            let image = request.sourceImage.applyingFilter(
+              "CIColorControls",
+              parameters: [kCIInputSaturationKey: 0.0]
+            )
+            request.finish(with: image, context: nil)
+          }
+        }
+        if let end = arguments["end"] as? Double {
+          guard end.isFinite, end > start else {
+            finishMedia(message: "O fim do corte deve ser posterior ao início.")
+            return
+          }
+          let requestedEnd = CMTime(seconds: end, preferredTimescale: 60000)
+          let clampedEnd = CMTimeMinimum(requestedEnd, asset.duration)
+          let startTime = CMTime(seconds: start, preferredTimescale: 60000)
+          guard CMTimeCompare(clampedEnd, startTime) > 0 else {
+            finishMedia(message: "O trecho selecionado está fora da duração do vídeo.")
+            return
+          }
+          exporter.timeRange = CMTimeRange(start: startTime, end: clampedEnd)
         }
         exporter.exportAsynchronously { [weak self] in
           DispatchQueue.main.async {

@@ -6,7 +6,13 @@ import 'agents/desktop_startup.dart';
 import 'agents/mcp_client.dart';
 
 class AgentsView extends StatefulWidget {
-  const AgentsView({super.key, required this.scheduler, required this.busy, required this.mcpClient, required this.desktopLayout});
+  const AgentsView({
+    super.key,
+    required this.scheduler,
+    required this.busy,
+    required this.mcpClient,
+    required this.desktopLayout,
+  });
 
   final AgentScheduler scheduler;
   final bool busy;
@@ -19,87 +25,106 @@ class AgentsView extends StatefulWidget {
 
 class _AgentsViewState extends State<AgentsView> {
   int section = 0;
+  final Set<String> _testingMcpIds = {};
+  bool _scanningMcp = false;
 
   @override
   Widget build(BuildContext context) {
-    final visibleSection = !widget.desktopLayout && section == 3 ? 0 : section;
+    final visibleSection = section;
     return AnimatedBuilder(
-    animation: widget.scheduler,
-    builder: (context, _) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (MediaQuery.sizeOf(context).width < 560) ...[
-          Text('Agentes e tarefas', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
-          const SizedBox(height: 10),
-          Align(alignment: Alignment.centerLeft, child: FilledButton.icon(onPressed: () => _agentDialog(), icon: const Icon(Icons.add), label: const Text('Criar agente'))),
-        ] else Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Agentes e tarefas',
-                style: Theme.of(context).textTheme.headlineMedium
-                    ?.copyWith(fontWeight: FontWeight.w800),
+      animation: widget.scheduler,
+      builder: (context, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (MediaQuery.sizeOf(context).width < 560) ...[
+            Text(
+              'Agentes e tarefas',
+              style: Theme.of(context).textTheme.headlineSmall
+                  ?.copyWith(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton.icon(
+                onPressed: () => _agentDialog(),
+                icon: const Icon(Icons.add),
+                label: const Text('Criar agente'),
               ),
             ),
-            FilledButton.icon(
-              onPressed: () => _agentDialog(),
-              icon: const Icon(Icons.add),
-              label: const Text('Criar agente'),
+          ] else
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Agentes e tarefas',
+                    style: Theme.of(context).textTheme.headlineMedium
+                        ?.copyWith(fontWeight: FontWeight.w800),
+                  ),
+                ),
+                FilledButton.icon(
+                  onPressed: () => _agentDialog(),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Criar agente'),
+                ),
+              ],
             ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Text(
-          'Monte agentes reutilizáveis e associe tarefas que rodam no horário escolhido.',
-          style: Theme.of(context).textTheme.bodyLarge,
-        ),
-        const SizedBox(height: 18),
-        if (widget.desktopLayout) _startupCard(),
-        const SizedBox(height: 16),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: SegmentedButton<int>(
-          segments: [
-            ButtonSegment(
-              value: 0,
-              label: Text('Agentes'),
-              icon: Icon(Icons.smart_toy_outlined),
-            ),
-            ButtonSegment(
-              value: 1,
-              label: Text('Tarefas'),
-              icon: Icon(Icons.schedule_rounded),
-            ),
-            ButtonSegment(
-              value: 2,
-              label: Text('Execuções'),
-              icon: Icon(Icons.history_rounded),
-            ),
-            if (widget.desktopLayout) const ButtonSegment(value: 3, label: Text('MCP'), icon: Icon(Icons.extension_outlined)),
-          ],
-          selected: {visibleSection},
-          onSelectionChanged: (value) => setState(() => section = value.first),
+          const SizedBox(height: 8),
+          Text(
+            'Monte agentes reutilizáveis e associe tarefas que rodam no horário escolhido.',
+            style: Theme.of(context).textTheme.bodyLarge,
           ),
-        ),
-        const SizedBox(height: 12),
-        if (!widget.scheduler.initialized)
-          const Center(
-            child: Padding(
-              padding: EdgeInsets.all(28),
-              child: CircularProgressIndicator(),
+          const SizedBox(height: 18),
+          if (widget.desktopLayout) _startupCard(),
+          const SizedBox(height: 16),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SegmentedButton<int>(
+              segments: [
+                ButtonSegment(
+                  value: 0,
+                  label: Text('Agentes'),
+                  icon: Icon(Icons.smart_toy_outlined),
+                ),
+                ButtonSegment(
+                  value: 1,
+                  label: Text('Tarefas'),
+                  icon: Icon(Icons.schedule_rounded),
+                ),
+                ButtonSegment(
+                  value: 2,
+                  label: Text('Execuções'),
+                  icon: Icon(Icons.history_rounded),
+                ),
+                const ButtonSegment(
+                  value: 3,
+                  label: Text('MCP'),
+                  icon: Icon(Icons.extension_outlined),
+                ),
+              ],
+              selected: {visibleSection},
+              onSelectionChanged: (value) =>
+                  setState(() => section = value.first),
             ),
-          )
-        else if (visibleSection == 0)
-          _agents()
-        else if (visibleSection == 1)
-          _tasks()
-        else if (visibleSection == 2)
-          _executions()
-        else if (visibleSection == 3)
-          _mcpServers(),
-      ],
-    ),
-  );
+          ),
+          const SizedBox(height: 12),
+          if (!widget.scheduler.initialized)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(28),
+                child: CircularProgressIndicator(),
+              ),
+            )
+          else if (visibleSection == 0)
+            _agents()
+          else if (visibleSection == 1)
+            _tasks()
+          else if (visibleSection == 2)
+            _executions()
+          else if (visibleSection == 3)
+            _mcpServers(),
+        ],
+      ),
+    );
   }
 
   Widget _startupCard() => Card(
@@ -193,25 +218,25 @@ class _AgentsViewState extends State<AgentsView> {
                       ],
                     )
                   : Wrap(
-                spacing: 4,
-                children: [
-                  IconButton(
-                    tooltip: 'Criar tarefa para ${agent.name}',
-                    onPressed: () => _taskDialog(agentId: agent.id),
-                    icon: const Icon(Icons.schedule_send_rounded),
-                  ),
-                  IconButton(
-                    tooltip: 'Editar agente',
-                    onPressed: () => _agentDialog(agent: agent),
-                    icon: const Icon(Icons.edit_outlined),
-                  ),
-                  IconButton(
-                    tooltip: 'Excluir agente',
-                    onPressed: () => _removeAgent(agent),
-                    icon: const Icon(Icons.delete_outline),
-                  ),
-                ],
-              ),
+                      spacing: 4,
+                      children: [
+                        IconButton(
+                          tooltip: 'Criar tarefa para ${agent.name}',
+                          onPressed: () => _taskDialog(agentId: agent.id),
+                          icon: const Icon(Icons.schedule_send_rounded),
+                        ),
+                        IconButton(
+                          tooltip: 'Editar agente',
+                          onPressed: () => _agentDialog(agent: agent),
+                          icon: const Icon(Icons.edit_outlined),
+                        ),
+                        IconButton(
+                          tooltip: 'Excluir agente',
+                          onPressed: () => _removeAgent(agent),
+                          icon: const Icon(Icons.delete_outline),
+                        ),
+                      ],
+                    ),
             ),
           ),
       ],
@@ -258,10 +283,15 @@ class _AgentsViewState extends State<AgentsView> {
                         onSelected: (action) {
                           switch (action) {
                             case 0:
-                              if (widget.scheduler.isAvailable) widget.scheduler.runNow(task.id);
+                              if (widget.scheduler.isAvailable) {
+                                widget.scheduler.runNow(task.id);
+                              }
                               break;
                             case 1:
-                              widget.scheduler.setTaskEnabled(task.id, !task.enabled);
+                              widget.scheduler.setTaskEnabled(
+                                task.id,
+                                !task.enabled,
+                              );
                               break;
                             case 2:
                               _taskDialog(task: task);
@@ -272,46 +302,55 @@ class _AgentsViewState extends State<AgentsView> {
                           }
                         },
                         itemBuilder: (context) => [
-                          const PopupMenuItem(value: 0, child: Text('Executar agora')),
-                          PopupMenuItem(value: 1, child: Text(task.enabled ? 'Pausar' : 'Ativar')),
+                          const PopupMenuItem(
+                            value: 0,
+                            child: Text('Executar agora'),
+                          ),
+                          PopupMenuItem(
+                            value: 1,
+                            child: Text(task.enabled ? 'Pausar' : 'Ativar'),
+                          ),
                           const PopupMenuItem(value: 2, child: Text('Editar')),
                           const PopupMenuItem(value: 3, child: Text('Excluir')),
                         ],
                       )
                     : Wrap(
-                  spacing: 0,
-                  children: [
-                    IconButton(
-                      tooltip: 'Executar agora',
-                      onPressed: widget.scheduler.isAvailable
-                          ? () => widget.scheduler.runNow(task.id)
-                          : null,
-                      icon: const Icon(Icons.play_arrow_rounded),
-                    ),
-                    IconButton(
-                      tooltip: task.enabled ? 'Pausar tarefa' : 'Ativar tarefa',
-                      onPressed: () => widget.scheduler.setTaskEnabled(
-                        task.id,
-                        !task.enabled,
+                        spacing: 0,
+                        children: [
+                          IconButton(
+                            tooltip: 'Executar agora',
+                            onPressed: widget.scheduler.isAvailable
+                                ? () => widget.scheduler.runNow(task.id)
+                                : null,
+                            icon: const Icon(Icons.play_arrow_rounded),
+                          ),
+                          IconButton(
+                            tooltip: task.enabled
+                                ? 'Pausar tarefa'
+                                : 'Ativar tarefa',
+                            onPressed: () => widget.scheduler.setTaskEnabled(
+                              task.id,
+                              !task.enabled,
+                            ),
+                            icon: Icon(
+                              task.enabled
+                                  ? Icons.pause_rounded
+                                  : Icons.play_arrow_rounded,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Editar tarefa',
+                            onPressed: () => _taskDialog(task: task),
+                            icon: const Icon(Icons.edit_outlined),
+                          ),
+                          IconButton(
+                            tooltip: 'Excluir tarefa',
+                            onPressed: () =>
+                                widget.scheduler.removeTask(task.id),
+                            icon: const Icon(Icons.delete_outline),
+                          ),
+                        ],
                       ),
-                      icon: Icon(
-                        task.enabled
-                            ? Icons.pause_rounded
-                            : Icons.play_arrow_rounded,
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Editar tarefa',
-                      onPressed: () => _taskDialog(task: task),
-                      icon: const Icon(Icons.edit_outlined),
-                    ),
-                    IconButton(
-                      tooltip: 'Excluir tarefa',
-                      onPressed: () => widget.scheduler.removeTask(task.id),
-                      icon: const Icon(Icons.delete_outline),
-                    ),
-                  ],
-                ),
               ),
             );
           }),
@@ -355,42 +394,408 @@ class _AgentsViewState extends State<AgentsView> {
 
   Widget _mcpServers() => AnimatedBuilder(
     animation: widget.mcpClient,
-    builder: (context, _) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('Servidores MCP permitem que agentes usem ferramentas externas compatíveis. A descoberta apenas importa configurações; cada servidor habilitado executa um comando local durante as tarefas.', style: Theme.of(context).textTheme.bodyMedium),
-      const SizedBox(height: 12),
-      Wrap(spacing: 8, children: [
-        FilledButton.tonalIcon(onPressed: _scanMcp, icon: const Icon(Icons.search), label: const Text('Escanear instalados')),
-        FilledButton.icon(onPressed: _mcpDialog, icon: const Icon(Icons.add), label: const Text('Adicionar servidor')),
-      ]),
-      if (widget.mcpClient.servers.isEmpty) _empty('Nenhum servidor MCP cadastrado. Escaneie configurações conhecidas ou adicione um manualmente.'),
-      for (final server in widget.mcpClient.servers) Card(child: SwitchListTile(
-        value: server.enabled,
-        onChanged: (value) => widget.mcpClient.setEnabled(server, value),
-        title: Text(server.name), subtitle: Text('${server.command} ${server.arguments.join(' ')}'),
-        secondary: IconButton(tooltip: 'Remover servidor', onPressed: () => widget.mcpClient.remove(server.id), icon: const Icon(Icons.delete_outline)),
-      )),
-    ]),
+    builder: (context, _) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Conecte servidores MCP locais por stdio no desktop ou servidores remotos por Streamable HTTP. A varredura importa configurações conhecidas; servidores só são iniciados quando você testa a conexão ou executa um agente que os utiliza.',
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+        if (!widget.desktopLayout)
+          const Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: Text(
+              'Nesta plataforma, cadastre servidores remotos. A varredura de configurações locais está disponível no desktop.',
+              style: TextStyle(fontSize: 12),
+            ),
+          ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          children: [
+            if (widget.desktopLayout)
+              FilledButton.tonalIcon(
+                onPressed: _scanningMcp ? null : _scanMcp,
+                icon: _scanningMcp
+                    ? const SizedBox.square(
+                        dimension: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.search),
+                label: Text(
+                  _scanningMcp ? 'Escaneando…' : 'Escanear instalados',
+                ),
+              ),
+            FilledButton.icon(
+              onPressed: _mcpDialog,
+              icon: const Icon(Icons.add),
+              label: const Text('Adicionar servidor'),
+            ),
+          ],
+        ),
+        if (widget.mcpClient.servers.isEmpty)
+          _empty(
+            'Nenhum servidor MCP cadastrado. Escaneie configurações conhecidas ou adicione um manualmente.',
+          ),
+        for (final server in widget.mcpClient.servers)
+          Card(
+            child: Row(
+              children: [
+                Expanded(
+                  child: SwitchListTile(
+                    value: server.enabled,
+                    onChanged: (value) =>
+                        widget.mcpClient.setEnabled(server, value),
+                    title: Text(server.name),
+                    subtitle: Text(
+                      '${server.isRemote ? server.url : '${server.command} ${server.arguments.join(' ')}'}'
+                      '${server.isRemote ? '\nStreamable HTTP' : ''}'
+                      '${server.headers.isEmpty ? '' : '\n${server.headers.length} cabeçalho(s) HTTP'}'
+                      '${server.environment.isEmpty ? '' : '\n${server.environment.length} variável(is) de ambiente'}'
+                      '${server.workingDirectory == null ? '' : '\n${server.workingDirectory}'}',
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    secondary: IconButton(
+                      tooltip: 'Remover servidor',
+                      onPressed: () => widget.mcpClient.remove(server.id),
+                      icon: const Icon(Icons.delete_outline),
+                    ),
+                    isThreeLine:
+                        server.environment.isNotEmpty ||
+                        server.workingDirectory != null,
+                    dense: true,
+                  ),
+                ),
+                // This action discovers available tools and catches launch,
+                // environment, and protocol errors before agent runs.
+                IconButton(
+                  tooltip: 'Testar conexão e listar ferramentas',
+                  onPressed:
+                      !server.enabled || _testingMcpIds.contains(server.id)
+                      ? null
+                      : () => _testMcpServer(server),
+                  icon: _testingMcpIds.contains(server.id)
+                      ? const SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.cable_rounded),
+                ),
+                IconButton(
+                  tooltip: 'Editar servidor',
+                  onPressed: () => _mcpDialog(server: server),
+                  icon: const Icon(Icons.edit_outlined),
+                ),
+                const SizedBox(width: 4),
+              ],
+            ),
+          ),
+      ],
+    ),
   );
 
   Future<void> _scanMcp() async {
+    setState(() => _scanningMcp = true);
     try {
       final found = await widget.mcpClient.scanInstalled();
-      for (final server in found) { await widget.mcpClient.add(server); }
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(found.isEmpty ? 'Nenhuma configuração MCP conhecida foi encontrada.' : '${found.length} servidor(es) importado(s).')));
-    } catch (error) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Falha ao escanear: $error'))); }
+      await widget.mcpClient.importServers(found);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              found.isEmpty
+                  ? 'Nenhuma configuração MCP conhecida foi encontrada.'
+                  : '${found.length} servidor(es) importado(s) ou atualizado(s).',
+            ),
+          ),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Falha ao escanear: $error')));
+      }
+    } finally {
+      if (mounted) setState(() => _scanningMcp = false);
+    }
   }
 
-  Future<void> _mcpDialog() async {
-    final name = TextEditingController(); final command = TextEditingController(); final args = TextEditingController();
-    final result = await showDialog<(String, String, String)>(context: context, builder: (context) => AlertDialog(
-      title: const Text('Adicionar servidor MCP'), content: SizedBox(width: 460, child: Column(mainAxisSize: MainAxisSize.min, children: [
-        TextField(controller: name, decoration: const InputDecoration(labelText: 'Nome')),
-        TextField(controller: command, decoration: const InputDecoration(labelText: 'Comando (ex.: npx)')),
-        TextField(controller: args, minLines: 2, maxLines: 4, decoration: const InputDecoration(labelText: 'Argumentos (um por linha)')),
-      ])), actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')), FilledButton(onPressed: () { if (name.text.trim().isNotEmpty && command.text.trim().isNotEmpty) Navigator.pop(context, (name.text.trim(), command.text.trim(), args.text.trim())); }, child: const Text('Adicionar'))],
-    ));
-    if (result != null) await widget.mcpClient.add(McpServer(id: 'mcp_${DateTime.now().microsecondsSinceEpoch}', name: result.$1, command: result.$2, arguments: result.$3.split('\n').map((line) => line.trim()).where((line) => line.isNotEmpty).toList()));
-    name.dispose(); command.dispose(); args.dispose();
+  Future<void> _testMcpServer(McpServer server) async {
+    setState(() => _testingMcpIds.add(server.id));
+    try {
+      final tools = await widget.mcpClient.listTools(server);
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('${server.name}: ${tools.length} ferramenta(s)'),
+          content: SizedBox(
+            width: 480,
+            child: tools.isEmpty
+                ? const Text(
+                    'Conexão concluída; o servidor não anunciou ferramentas.',
+                  )
+                : SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (final tool in tools)
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(Icons.build_outlined),
+                            title: Text(
+                              tool['name']?.toString() ?? 'Ferramenta',
+                            ),
+                            subtitle: Text(
+                              tool['description']?.toString() ?? '',
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Fechar'),
+            ),
+          ],
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Falha ao conectar com ${server.name}: $error'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _testingMcpIds.remove(server.id));
+    }
+  }
+
+  Future<void> _mcpDialog({McpServer? server}) async {
+    final name = TextEditingController(text: server?.name ?? '');
+    final command = TextEditingController(text: server?.command ?? '');
+    final args = TextEditingController(
+      text: server?.arguments.join('\n') ?? '',
+    );
+    final env = TextEditingController(
+      text:
+          server?.environment.entries
+              .map((entry) => '${entry.key}=${entry.value}')
+              .join('\n') ??
+          '',
+    );
+    final cwd = TextEditingController(text: server?.workingDirectory ?? '');
+    final url = TextEditingController(text: server?.url ?? '');
+    final headers = TextEditingController(
+      text:
+          server?.headers.entries
+              .map((entry) => '${entry.key}=${entry.value}')
+              .join('\n') ??
+          '',
+    );
+    var transport = server?.isRemote == true ? 'http' : 'stdio';
+    final result =
+        await showDialog<
+          ({
+            String name,
+            String transport,
+            String command,
+            String args,
+            String env,
+            String cwd,
+            String url,
+            String headers,
+          })
+        >(
+          context: context,
+          builder: (context) => StatefulBuilder(
+            builder: (context, refresh) => AlertDialog(
+              title: Text(
+                server == null
+                    ? 'Adicionar servidor MCP'
+                    : 'Editar servidor MCP',
+              ),
+              content: SizedBox(
+                width: 460,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextField(
+                        controller: name,
+                        decoration: const InputDecoration(labelText: 'Nome'),
+                      ),
+                      DropdownButtonFormField<String>(
+                        initialValue: transport,
+                        decoration: const InputDecoration(
+                          labelText: 'Transporte',
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'stdio',
+                            child: Text('Local (stdio)'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'http',
+                            child: Text('Remoto (Streamable HTTP)'),
+                          ),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) refresh(() => transport = value);
+                        },
+                      ),
+                      if (transport == 'http') ...[
+                        TextField(
+                          controller: url,
+                          keyboardType: TextInputType.url,
+                          decoration: const InputDecoration(
+                            labelText: 'URL do servidor (https://...)',
+                          ),
+                        ),
+                        TextField(
+                          controller: headers,
+                          minLines: 2,
+                          maxLines: 4,
+                          decoration: const InputDecoration(
+                            labelText:
+                                'Cabeçalhos HTTP (NOME=valor, um por linha)',
+                          ),
+                        ),
+                      ] else ...[
+                        TextField(
+                          controller: command,
+                          decoration: const InputDecoration(
+                            labelText: 'Comando (ex.: npx)',
+                          ),
+                        ),
+                        TextField(
+                          controller: args,
+                          minLines: 2,
+                          maxLines: 4,
+                          decoration: const InputDecoration(
+                            labelText: 'Argumentos (um por linha)',
+                          ),
+                        ),
+                        TextField(
+                          controller: env,
+                          minLines: 2,
+                          maxLines: 4,
+                          decoration: const InputDecoration(
+                            labelText: 'Variáveis de ambiente (NOME=valor, uma por linha)',
+                          ),
+                        ),
+                        TextField(
+                          controller: cwd,
+                          decoration: const InputDecoration(
+                            labelText: 'Pasta de trabalho (opcional)',
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancelar'),
+                ),
+                FilledButton(
+                  onPressed: () {
+                    final commandIsValid = transport == 'http'
+                        ? url.text.trim().isNotEmpty
+                        : command.text.trim().isNotEmpty;
+                    if (name.text.trim().isEmpty || !commandIsValid) return;
+                    final values = transport == 'http'
+                        ? headers.text
+                        : env.text;
+                    final lines = values
+                        .split('\n')
+                        .map((line) => line.trim())
+                        .where((line) => line.isNotEmpty)
+                        .toList();
+                    if (lines.any(
+                      (line) => !line.contains('=') || line.startsWith('='),
+                    )) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            transport == 'http'
+                                ? 'Use o formato NOME=valor nos cabeçalhos.'
+                                : 'Use o formato NOME=valor nas variáveis.',
+                          ),
+                        ),
+                      );
+                      return;
+                    }
+                    Navigator.pop(context, (
+                      name: name.text.trim(),
+                      transport: transport,
+                      command: command.text.trim(),
+                      args: args.text,
+                      env: env.text,
+                      cwd: cwd.text.trim(),
+                      url: url.text.trim(),
+                      headers: headers.text,
+                    ));
+                  },
+                  child: Text(server == null ? 'Adicionar' : 'Salvar'),
+                ),
+              ],
+            ),
+          ),
+        );
+    if (result != null) {
+      final environment = <String, String>{};
+      for (final line in result.env.split('\n')) {
+        final separator = line.indexOf('=');
+        if (separator > 0) {
+          environment[line.substring(0, separator).trim()] = line
+              .substring(separator + 1)
+              .trim();
+        }
+      }
+      final requestHeaders = <String, String>{};
+      for (final line in result.headers.split('\n')) {
+        final separator = line.indexOf('=');
+        if (separator > 0) {
+          requestHeaders[line.substring(0, separator).trim()] = line
+              .substring(separator + 1)
+              .trim();
+        }
+      }
+      await widget.mcpClient.add(
+        McpServer(
+          id: server?.id ?? 'mcp_${DateTime.now().microsecondsSinceEpoch}',
+          name: result.name,
+          command: result.command,
+          arguments: result.args
+              .split('\n')
+              .map((line) => line.trim())
+              .where((line) => line.isNotEmpty)
+              .toList(),
+          environment: environment,
+          workingDirectory: result.cwd.isEmpty || result.transport == 'http'
+              ? null
+              : result.cwd,
+          url: result.transport == 'http' ? result.url : null,
+          headers: requestHeaders,
+        ),
+      );
+    }
+    name.dispose();
+    command.dispose();
+    args.dispose();
+    env.dispose();
+    cwd.dispose();
+    url.dispose();
+    headers.dispose();
   }
 
   Widget _empty(String message) => Card(
@@ -408,7 +813,14 @@ class _AgentsViewState extends State<AgentsView> {
     var mode = agent?.mode ?? AgentMode.text;
     final selectedMcp = <String>{...?agent?.mcpServerIds};
     final result =
-        await showDialog<({String name, String instructions, AgentMode mode, List<String> mcpServerIds})>(
+        await showDialog<
+          ({
+            String name,
+            String instructions,
+            AgentMode mode,
+            List<String> mcpServerIds,
+          })
+        >(
           context: context,
           builder: (context) => StatefulBuilder(
             builder: (context, refresh) => AlertDialog(
@@ -428,14 +840,29 @@ class _AgentsViewState extends State<AgentsView> {
                       ),
                       if (widget.mcpClient.servers.isNotEmpty) ...[
                         const SizedBox(height: 16),
-                        const Align(alignment: Alignment.centerLeft, child: Text('Ferramentas MCP')),
+                        const Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text('Ferramentas MCP'),
+                        ),
                         for (final server in widget.mcpClient.servers)
                           CheckboxListTile(
                             contentPadding: EdgeInsets.zero,
                             value: selectedMcp.contains(server.id),
                             title: Text(server.name),
-                            subtitle: Text(server.enabled ? 'Disponível para este agente' : 'Servidor desativado'),
-                            onChanged: server.enabled ? (checked) => refresh(() { if (checked == true) { selectedMcp.add(server.id); } else { selectedMcp.remove(server.id); } }) : null,
+                            subtitle: Text(
+                              server.enabled
+                                  ? 'Disponível para este agente'
+                                  : 'Servidor desativado',
+                            ),
+                            onChanged: server.enabled
+                                ? (checked) => refresh(() {
+                                    if (checked == true) {
+                                      selectedMcp.add(server.id);
+                                    } else {
+                                      selectedMcp.remove(server.id);
+                                    }
+                                  })
+                                : null,
                           ),
                       ],
                       const SizedBox(height: 12),

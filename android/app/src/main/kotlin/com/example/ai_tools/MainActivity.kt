@@ -42,11 +42,15 @@ class MainActivity : FlutterActivity() {
                     }
                     "clip" -> {
                         val uri = selectedVideo
+                        val start = call.argument<Double>("start") ?: 0.0
                         val end = call.argument<Double>("end")
+                        val removeAudio = call.argument<Boolean>("removeAudio") ?: false
                         if (uri == null) {
                             result.error("clip", "Selecione o vídeo novamente.", null)
                         } else {
-                            exportVideo(result, "video.mp4") { VideoClip.export(this, uri, it, end) }
+                            exportVideo(result, "video.mp4") {
+                                VideoClip.export(this, uri, it, start, end, !removeAudio)
+                            }
                         }
                         return@setMethodCallHandler
                     }

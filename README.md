@@ -68,10 +68,15 @@ Conversação interativa com campo para inserção de texto, seletor de anexos u
 - Sistema de marcação rápida de ferramentas prediletas diretamente nos cards do catálogo.
 - Histórico completo de execuções com persistência local criptograficamente segura via `SharedPreferences`, com busca e cópia facilitada.
 
-### 4. Agentes com ferramentas MCP (desktop)
-- Cadastre servidores MCP locais por comando e argumentos ou importe configurações detectadas do Claude Desktop, Cursor e VS Code na tela **Agentes e tarefas → MCP**.
-- Escolha quais servidores cada agente pode usar. Durante uma tarefa, o modelo local escolhe ferramentas pelo protocolo MCP `stdio` e recebe os resultados para concluir o trabalho.
-- A varredura importa configurações conhecidas; ela não inicia os servidores. Servidores habilitados só são executados para agentes que os selecionaram. Suporte a transportes remotos HTTP ainda não está incluído.
+### 4. Agentes com ferramentas MCP
+- Cadastre servidores locais por `stdio` no desktop ou servidores remotos por Streamable HTTP; também é possível importar configurações conhecidas do Claude Desktop, Cursor, VS Code, Claude Code, Gemini CLI, Windsurf, Cline, Roo Code e Zed.
+- Configure argumentos, pasta de trabalho, variáveis de ambiente e cabeçalhos HTTP. Teste cada conexão para conferir as ferramentas anunciadas antes de associar o servidor a um agente.
+- Selecione servidores por agente. O modelo local recebe nomes, descrições e esquemas das ferramentas, pode encadear até seis chamadas MCP e usa os resultados para concluir a tarefa.
+- A varredura importa definições de arquivos de configuração conhecidos; ela não localiza pacotes MCP sem configuração nem inicia comandos. Servidores só são executados quando testados ou usados por agentes. HTTP aceita cabeçalhos configurados manualmente; o fluxo interativo OAuth não está implementado.
+
+### Edição de vídeo
+- A ferramenta **Editar vídeo** exporta o intervalo definido pelo usuário como um novo MP4, preservando o arquivo original e o áudio por padrão.
+- O usuário pode remover o áudio na exportação. No Android, o corte inicial avança até o próximo keyframe do vídeo.
 
 ---
 
@@ -185,7 +190,7 @@ Os recursos do aplicativo são organizados em serviços locais, sem depender de 
 - `HistoryService` guarda até 50 resultados e ignora entradas danificadas sem perder o restante do histórico.
 - `AgentExecutionService` executa tarefas com o modelo local e coordena chamadas às ferramentas MCP selecionadas.
 - `AgentScheduler` e `AgentRepository` cuidam do agendamento e persistência de agentes/tarefas.
-- `McpClient` importa configurações conhecidas e conversa com servidores MCP por `stdio` no desktop.
+- `McpClient` importa configurações conhecidas e conversa com servidores MCP por `stdio` e Streamable HTTP, com descoberta de protocolo moderno e fallback para o handshake legado.
 - `Attachment`, `MediaExport` e `desktop_media.dart` tratam leitura, conversão e exportação de arquivos.
 - `DesktopStartup` e `WindowController` integram inicialização e controles de janela quando disponíveis.
 
